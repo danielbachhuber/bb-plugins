@@ -89,7 +89,7 @@ function ServiceChip({
   service: StripService;
   busy: boolean;
   onRun: (verb: ServiceVerb) => void;
-  onOpen: (url: string) => void;
+  onOpen: (url: string, newWindow: boolean) => void;
 }) {
   const verbs = verbsFor(service);
   const hint = [STATE_LABEL[service.state], service.url ? shortUrl(service.url) : null, service.message]
@@ -119,7 +119,12 @@ function ServiceChip({
           {service.message ? <div className="mt-0.5 max-w-64 whitespace-normal">{service.message}</div> : null}
         </div>
         {service.url ? (
-          <DropdownMenuItem onSelect={() => onOpen(service.url!)} disabled={service.state !== "running"}>
+          <DropdownMenuItem
+            // onClick rather than onSelect, so a Cmd- or Ctrl-click can open a new browser window.
+            // Enter on a focused item also arrives here, as a click without modifiers.
+            onClick={(event) => onOpen(service.url!, event.metaKey || event.ctrlKey)}
+            disabled={service.state !== "running"}
+          >
             <Glyph name="external" className="size-3.5" />
             Open {shortUrl(service.url)}
           </DropdownMenuItem>
@@ -338,7 +343,8 @@ export interface ServicesStripProps {
   busy: ReadonlySet<string>;
   failure: Failure | null;
   onRun: (target: RunTarget) => void;
-  onOpen: (url: string) => void;
+  /** Opens a service's URL; `newWindow` is set when the item was Cmd- or Ctrl-clicked. */
+  onOpen: (url: string, newWindow: boolean) => void;
   onDismissFailure: () => void;
   /** Starts a thread in this checkout to fix the failure. */
   onStartThread: (failure: Failure) => void;

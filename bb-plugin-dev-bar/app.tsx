@@ -157,7 +157,11 @@ function Strip() {
           busy={busy}
           failure={failure}
           onRun={(target) => void run(target)}
-          onOpen={(url) => navigate.openUrl(url)}
+          onOpen={(url, newWindow) => {
+            // bb desktop hands window.open to the system browser; a web client opens a new tab.
+            if (newWindow) window.open(url, "_blank", "noopener,noreferrer");
+            else navigate.openUrl(url);
+          }}
           onDismissFailure={() => (actionFailure ? setActionFailure(null) : setDismissedStatus(statusKey))}
           onStartThread={(shown) => void startThread(shown)}
           retrying={retrying}

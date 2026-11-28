@@ -7,7 +7,7 @@ A status bar that starts, stops, and restarts a checkout's dev services, and sto
 ## Use
 
 - Open a thread whose checkout has a `.bb/dev-bar.json`. The bar appears along the bottom of the thread, under the composer, with each service as a pill tinted by its state: green is running, amber is starting, grey is stopped, red has failed. The ring at the left end has one slice per service in the same colors; hover it for the count.
-- Click a service to **Open** the service's URL, or to **Start**, **Stop**, or **Restart** it.
+- Click a service to **Open** the service's URL, or to **Start**, **Stop**, or **Restart** it. **Open** follows bb's browser setting; Cmd-click it (Ctrl-click elsewhere) to open the URL in a new window of your system browser instead.
 - Click a button at the right end of the bar, such as **Start all**, to run a command the repository declares. When nothing is running, the first button that starts things is filled. A button with a question asks it first; click again to confirm.
 - While bb is still creating a new checkout or running its setup script, the bar reads "Setting up this checkout…" and does not run the status command. The repository's buttons are grayed out until setup finishes.
 - When the status command fails because a program it needs is missing, such as before a checkout's dependencies are installed, the bar says so and offers **Install dependencies**. It runs the manifest's `install` command, or one picked from the lockfile (`pnpm install`, `bun install`, `yarn install`, or `npm install`). Once the install succeeds, the services appear. A checkout with neither gets the note below with **Set up in a thread**.
