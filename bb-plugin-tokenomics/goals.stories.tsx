@@ -353,7 +353,7 @@ export const CardInEachState = () => (
   </div>
 );
 
-/** The donut while the thread works, for goals of one, two, and five stages: the stage being worked on is dashed, so the turning ring shows even with a single stage or none done yet (a still, mid-turn). */
+/** The donut while the thread works, for goals of one, two, and five stages: the stage being worked on is dashed, so the turning ring shows even with a single stage or none done yet. A goal already met or not met keeps the turning donut until the thread stops, then shows its check or cross (a still, mid-turn). */
 export const WorkingDonuts = () => (
   <div data-screenshot-frame className="inline-flex flex-col gap-1 bg-background p-6">
     {[
@@ -362,9 +362,12 @@ export const WorkingDonuts = () => (
       { stages: 2, reached: 1, label: "2 stages, 1 done" },
       { stages: 5, reached: 0, label: "5 stages, none done" },
       { stages: 5, reached: 3, label: "5 stages, 3 done" },
-    ].map(({ stages, reached, label }) => (
+      { stages: 3, reached: 3, label: "Met, still working", outcome: "met" as const },
+      { stages: 1, reached: 1, label: "Met with 1 stage, still working", outcome: "met" as const },
+      { stages: 3, reached: 1, label: "Not met, still working", outcome: "not" as const },
+    ].map(({ stages, reached, label, outcome }) => (
       <div key={label} className="flex items-center gap-3">
-        <SidebarRow trailing={<GoalDonut stages={stages} reached={reached} activity="working" spinDelay="-0.6s" />} />
+        <SidebarRow trailing={<GoalDonut stages={stages} reached={reached} outcome={outcome} activity="working" spinDelay="-0.6s" />} />
         <span className="text-xs text-muted-foreground">{label}</span>
       </div>
     ))}

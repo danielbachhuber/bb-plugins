@@ -443,7 +443,9 @@ export function donutArcs(
  * colours the done arc: blue when the thread needs you, red when it failed,
  * darker when it finished and you haven't looked. While the thread works the
  * stage it is on is dashed and the whole ring turns. A met goal is a
- * filled disc with a check, one not met a grey ring with a cross. Queued and idle look alike; a draft shows bb's own
+ * filled disc with a check, one not met a grey ring with a cross; while the
+ * thread keeps working after either, it shows the turning donut instead, so
+ * a running thread never looks finished. Queued and idle look alike; a draft shows bb's own
  * icon instead, in SidebarGoalMark.
  */
 export function GoalDonut({
@@ -477,7 +479,8 @@ export function GoalDonut({
   const circumference = 2 * Math.PI * radius;
   const filled = tone === "over" ? "stroke-amber-500" : "stroke-foreground/75";
   const empty = "stroke-muted-foreground/25";
-  if (outcome === "met") {
+  const working = activity === "working";
+  if (outcome === "met" && !working) {
     // Done reads as a filled disc with a check, not an outline.
     return (
       <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden className="shrink-0">
@@ -486,7 +489,7 @@ export function GoalDonut({
       </svg>
     );
   }
-  if (outcome === "not") {
+  if (outcome === "not" && !working) {
     return (
       <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden className="shrink-0">
         <circle cx="7" cy="7" r="5.8" fill="none" strokeWidth="1.6" className="stroke-muted-foreground/50" />
@@ -494,7 +497,6 @@ export function GoalDonut({
       </svg>
     );
   }
-  const working = activity === "working";
   const doneClass = (activity !== null && DONE_ARC[activity]) || filled;
   const svgProps = {
     width: size,
@@ -515,7 +517,11 @@ export function GoalDonut({
   }
   // Each segment's state: from `states` when given, else the first `reached` done.
   const segment = (index: number): Entry["state"] => (states ? (states[index] ?? "todo") : index < reached ? "done" : "todo");
-  const arcs = donutArcs(Array.from({ length: stages }, (_, index) => segment(index)), counts, circumference, stroke);
+  const drawn = donutArcs(Array.from({ length: stages }, (_, index) => segment(index)), counts, circumference, stroke);
+  // A single finished segment is a closed ring, which shows no turn; leave a
+  // gap in it while the thread works, as a met goal's donut does.
+  const closed = working && drawn.length === 1 && drawn[0]!.state !== "current" && drawn[0]!.state !== "todo";
+  const arcs = closed ? [{ ...drawn[0]!, start: stroke * 0.9, length: circumference - stroke * 1.8 }] : drawn;
   // While working, the entry in progress is drawn dashed: the one marked so,
   // or else the first not yet started.
   const explicit = arcs.findIndex((arc) => arc.state === "current");
