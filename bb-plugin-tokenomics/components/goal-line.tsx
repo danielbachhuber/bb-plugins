@@ -1,7 +1,7 @@
 // The goal at the top of the Tokenomics popover, and the donut on its header
-// button and beside each sidebar row. Resting on the sidebar donut opens a
+// button and beside each sidebar row. Resting on a sidebar row opens a
 // card with the "Done is" list, the estimate, and what the goal has used.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
@@ -300,10 +300,12 @@ export interface SidebarMark {
   failed?: boolean;
 }
 
+/** bb's sidebar row, whose hover opens the goal card. */
+const ROW_SELECTOR = ".bb-sidebar-hover-actions-row";
+
 /**
- * The segmented donut before a sidebar row's title, where bb's hover actions
- * don't cover it. Resting on it opens the
- * goal's card, read by `loadGoal` when it first opens; a click opens the
+ * The segmented donut at the end of a sidebar row. Resting anywhere on the
+ * row opens the goal's card, read by `loadGoal` when it first opens; a click opens the
  * thread, as the rest of the row does.
  */
 export function SidebarGoalMark({
@@ -329,11 +331,29 @@ export function SidebarGoalMark({
   });
   const archived = state === "archived";
   const activity = ROW_STATES[state].activity;
+  // Resting anywhere on the row opens the card, not only on the donut.
+  const trigger = useRef<HTMLSpanElement>(null);
+  const latestHover = useRef(hover);
+  latestHover.current = hover;
+  useEffect(() => {
+    const span = trigger.current;
+    if (span === null) return;
+    // Outside bb's sidebar, as in a story, the donut alone.
+    const row: HTMLElement = span.closest<HTMLElement>(ROW_SELECTOR) ?? span;
+    const enter = (event: PointerEvent) => latestHover.current.onPointerEnter(event);
+    const leave = (event: PointerEvent) => latestHover.current.onPointerLeave(event);
+    row.addEventListener("pointerenter", enter);
+    row.addEventListener("pointerleave", leave);
+    return () => {
+      row.removeEventListener("pointerenter", enter);
+      row.removeEventListener("pointerleave", leave);
+    };
+  }, []);
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <span
-          {...hover}
+          ref={trigger}
           role="img"
           aria-label={`Goal: ${mark.label}${mark.left ? ` · ${mark.left}` : ""}${state === "none" ? "" : ` · ${ROW_STATES[state].label}`}`}
           className="pointer-events-auto relative z-[31] mr-1.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center"

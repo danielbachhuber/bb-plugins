@@ -2,7 +2,10 @@
 // click, and keeps it open while the pointer is on the popover. Spread
 // `hover` on both the trigger and the content. A touch or pen only opens it
 // on a tap.
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+
+/** A React pointer event, or a native one from a listener added by hand. */
+type PointerLike = Pick<PointerEvent, "pointerType">;
 
 /** How long the pointer rests before the popover opens, and how long it may leave before it closes. */
 const OPEN_DELAY_MS = 300;
@@ -32,10 +35,10 @@ export function useHoverOpen({ defaultOpen = false, onOpen }: { defaultOpen?: bo
       setOpen(next);
     },
     hover: {
-      onPointerEnter: (event: PointerEvent) => {
+      onPointerEnter: (event: PointerLike) => {
         if (event.pointerType === "mouse") later(true, open ? 0 : OPEN_DELAY_MS);
       },
-      onPointerLeave: (event: PointerEvent) => {
+      onPointerLeave: (event: PointerLike) => {
         if (event.pointerType === "mouse") later(false, CLOSE_DELAY_MS);
       },
     },
