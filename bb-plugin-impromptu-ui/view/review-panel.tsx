@@ -10,6 +10,7 @@ import { Markdown } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { beforeAfterLayout, rememberBeforeAfterLayout, type BeforeAfterLayout } from "./before-after-layout.js";
 import { approveLabel, feedbackLabel, hasFeedback, isBeforeAfter, type Feedback } from "./review.js";
 import type { Item } from "./schema.js";
 import type { ItemRecord } from "./store.js";
@@ -23,6 +24,8 @@ export interface ReviewPanelProps {
   onSubmit: (feedback: Feedback) => void;
   /** Starting values, for a story; a failed send also starts from what it tried. */
   initial?: Feedback;
+  /** How a before and after starts, for a story; otherwise the user's last choice. */
+  initialLayout?: BeforeAfterLayout;
 }
 
 const noteClass =
@@ -247,14 +250,20 @@ function Filmstrip({
 
 /**
  * The original and one proposed change, in the same place: a cut between the
- * two makes what changed jump out. The decision is whether to build it (or,
+ * two makes what changed jump out. Side by side shows both at once instead,
+ * for a change the eye has to compare rather than spot. The decision is whether to build it (or,
  * when it is already built, whether it looks good), with an optional note
  * either way.
  */
-function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial }: ReviewPanelProps) {
+function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial, initialLayout }: ReviewPanelProps) {
   const sent = record?.state === "done" ? record.result?.feedback : undefined;
   const start = sent ?? record?.result?.feedback ?? initial;
   const [showing, setShowing] = useState<0 | 1>(1);
+  const [layout, setLayout] = useState<BeforeAfterLayout>(() => initialLayout ?? beforeAfterLayout());
+  const chooseLayout = (next: BeforeAfterLayout) => {
+    setLayout(next);
+    rememberBeforeAfterLayout(next);
+  };
   const [note, setNote] = useState(start?.overall ?? "");
   const [zoomed, setZoomed] = useState<number | null>(null);
   const locked = sent !== undefined || record?.state === "dismissed";
@@ -267,7 +276,7 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial }: R
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (target.tagName === "TEXTAREA" || target.tagName === "INPUT") return;
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    if (layout === "flip" && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
       event.preventDefault();
       setShowing(event.key === "ArrowRight" ? 1 : 0);
     }
@@ -277,37 +286,66 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial }: R
     <div className="mt-3 flex flex-col gap-3" onKeyDown={onKeyDown}>
       <div className="flex items-center gap-2">
         <div role="tablist" aria-label="Before and after" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5">
-          {sides.map((side, index) => (
+          {[
+            ...sides.map((side, index) => ({
+              key: side.name,
+              label: side.name,
+              selected: layout === "flip" && showing === index,
+              onClick: () => {
+                chooseLayout("flip");
+                setShowing(index as 0 | 1);
+              },
+            })),
+            { key: "side", label: "Side by side", selected: layout === "side", onClick: () => chooseLayout("side") },
+          ].map((tab) => (
             <button
-              key={side.name}
+              key={tab.key}
               type="button"
               role="tab"
-              aria-selected={showing === index}
+              aria-selected={tab.selected}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium",
-                showing === index ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                tab.selected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
               )}
-              onClick={() => setShowing(index as 0 | 1)}
+              onClick={tab.onClick}
             >
-              {side.name}
+              {tab.label}
             </button>
           ))}
         </div>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">← → to flip</span>
+        {layout === "flip" ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">← → to flip</span> : null}
       </div>
 
-      {/* Both images in one cell, so each starts in the same place and the cell keeps the taller one's height. */}
-      <div tabIndex={0} aria-label="Before and after images" className="grid outline-none">
-        {sides.map((side, index) => (
-          <div key={side.name} className={cn("[grid-area:1/1]", showing === index ? "visible" : "invisible")} aria-hidden={showing !== index}>
-            <VariationImage url={imageUrl(index)} label={`${side.name}: ${side.variation.label}`} onZoom={() => setZoomed(index)} />
-          </div>
-        ))}
-      </div>
-      {sides[showing].variation.description === "" ? null : (
-        <div className="-mt-1 text-xs text-muted-foreground [&_*]:!text-xs [&_p]:!my-0">
-          <Markdown content={sides[showing].variation.description} />
+      {layout === "side" ? (
+        <div aria-label="Before and after images" className="grid grid-cols-2 items-start gap-3">
+          {sides.map((side, index) => (
+            <div key={side.name} className="flex min-w-0 flex-col gap-1.5">
+              <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{side.name}</div>
+              <VariationImage url={imageUrl(index)} label={`${side.name}: ${side.variation.label}`} onZoom={() => setZoomed(index)} />
+              {side.variation.description === "" ? null : (
+                <div className="text-xs text-muted-foreground [&_*]:!text-xs [&_p]:!my-0">
+                  <Markdown content={side.variation.description} />
+                </div>
+              )}
+            </div>
+          ))}
         </div>
+      ) : (
+        <>
+          {/* Both images in one cell, so each starts in the same place and the cell keeps the taller one's height. */}
+          <div tabIndex={0} aria-label="Before and after images" className="grid outline-none">
+            {sides.map((side, index) => (
+              <div key={side.name} className={cn("[grid-area:1/1]", showing === index ? "visible" : "invisible")} aria-hidden={showing !== index}>
+                <VariationImage url={imageUrl(index)} label={`${side.name}: ${side.variation.label}`} onZoom={() => setZoomed(index)} />
+              </div>
+            ))}
+          </div>
+          {sides[showing].variation.description === "" ? null : (
+            <div className="-mt-1 text-xs text-muted-foreground [&_*]:!text-xs [&_p]:!my-0">
+              <Markdown content={sides[showing].variation.description} />
+            </div>
+          )}
+        </>
       )}
 
       {locked && note.trim() === "" ? null : (

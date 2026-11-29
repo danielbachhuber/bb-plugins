@@ -13,6 +13,7 @@ import { DraftEditor } from "./draft-editor.js";
 import { EvidenceCard } from "./evidence-block.js";
 import type { Feedback } from "./review.js";
 import { ReviewPanel } from "./review-panel.js";
+import type { BeforeAfterLayout } from "./before-after-layout.js";
 import { openBeforeClosing, tally } from "./closing.js";
 
 export interface ViewPanelProps {
@@ -36,6 +37,8 @@ export interface ViewPanelProps {
   onSubmitReview?: (item: Item, feedback: Feedback) => void;
   /** A visual review's starting pick and notes, for a story. */
   reviewInitial?: Feedback;
+  /** How a before and after starts, for a story. */
+  reviewLayout?: BeforeAfterLayout;
   /** Opens the new-thread composer seeded with the item. */
   onStartThread?: (item: Item) => void;
   /** Runs a related entry's button. */
@@ -580,7 +583,7 @@ function ItemCard({
   initiallyConfirming: number | null;
   initialDraftMode?: "preview" | "raw";
   initialChangesMode?: ChangesMode;
-  review?: { imageUrl: (index: number) => string | null | undefined; onSubmit: (feedback: Feedback) => void; initial?: Feedback };
+  review?: { imageUrl: (index: number) => string | null | undefined; onSubmit: (feedback: Feedback) => void; initial?: Feedback; layout?: BeforeAfterLayout };
   onRun: (index: number, draft?: string, note?: string) => void;
   onDismiss: (dismissed: boolean) => void;
   onGo: (id: string) => void;
@@ -749,6 +752,7 @@ function ItemCard({
           busy={busy}
           onSubmit={review.onSubmit}
           initial={review.initial}
+          initialLayout={review.layout}
         />
       )}
 
@@ -840,6 +844,7 @@ export function ViewPanel({
   imageUrl,
   onSubmitReview,
   reviewInitial,
+  reviewLayout,
   onStartThread,
   onRunRelated,
   onOpenItem,
@@ -895,6 +900,7 @@ export function ViewPanel({
               imageUrl: (index) => imageUrl?.(focused.id, index),
               onSubmit: (feedback) => onSubmitReview?.(focused, feedback),
               initial: reviewInitial,
+              layout: reviewLayout,
             }}
             onRun={(index, draft, note) => onRun(focused, index, draft, note)}
             onDismiss={(dismissed) => onDismiss(focused, dismissed)}

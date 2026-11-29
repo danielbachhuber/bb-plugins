@@ -22,6 +22,7 @@ import nowRound3 from "./view/now-round/now-summary-3.webp?url";
 import nowRound4 from "./view/now-round/now-summary-4.webp?url";
 import { inlineTwoView, inlineView, configAuditView, milestoneTriageView, dependabotConflictView, dependabotView, grantSectionThreads, grantSectionThreadsView, grantQuestionView, grantView, nowRoundView, reviewImages, reviewView, beforeAfterView, builtBeforeAfterView, reviewWithVerdictView, selfImproveView, refineScanView, threePrsView, staplesView, triageView } from "./view/fixtures";
 import type { Feedback } from "./view/review";
+import type { BeforeAfterLayout } from "./view/before-after-layout";
 import type { Item, View } from "./view/schema";
 import { applyStatus, viewFor, type ItemRecord, type StoredView } from "./view/store";
 import { firstOpenItem, ViewPanel, type LinkedThread } from "./view/view-panel";
@@ -161,6 +162,7 @@ function ThreadStage({
   initialCollapsed,
   confirming,
   reviewInitial,
+  reviewLayout,
   currentThreadId,
   threads,
   others = [],
@@ -178,6 +180,7 @@ function ThreadStage({
   initialCollapsed?: boolean;
   confirming?: string;
   reviewInitial?: Feedback;
+  reviewLayout?: BeforeAfterLayout;
   /** The thread on screen, when the view was published by another. */
   currentThreadId?: string;
   threads?: Record<string, LinkedThread>;
@@ -293,6 +296,7 @@ function ThreadStage({
           onOpenItem={(item) => setFocus(item.id)}
           imageUrl={(_, index) => images[index] ?? null}
           reviewInitial={reviewInitial}
+          reviewLayout={reviewLayout}
           currentThreadId={currentThreadId}
           threads={threads}
         />
@@ -584,7 +588,12 @@ const beforeAfterTurns: Turn[] = [
 
 /** One proposed change: Before and After in the same place, flipped with the tabs or the arrow keys, and Build it to go ahead. */
 export function BeforeAfter() {
-  return <ThreadStage turns={beforeAfterTurns} view={stored(beforeAfterView)} />;
+  return <ThreadStage turns={beforeAfterTurns} view={stored(beforeAfterView)} reviewLayout="flip" />;
+}
+
+/** The same change with Side by side chosen: Before and After next to each other, for comparing rather than spotting what moved. */
+export function BeforeAfterSideBySide() {
+  return <ThreadStage turns={beforeAfterTurns} view={stored(beforeAfterView)} reviewLayout="side" />;
 }
 
 const builtTurns: Turn[] = [
@@ -595,7 +604,7 @@ const builtTurns: Turn[] = [
 
 /** Work already built, against the screen it replaced: Looks good to accept it, or a note on what to change. */
 export function BeforeAfterBuilt() {
-  return <ThreadStage turns={builtTurns} view={stored(builtBeforeAfterView)} initialFocus="rows-built" />;
+  return <ThreadStage turns={builtTurns} view={stored(builtBeforeAfterView)} initialFocus="rows-built" reviewLayout="flip" />;
 }
 
 /** After Build it: the row says so, and the panel keeps the note that went with it. */
@@ -608,6 +617,7 @@ export function BeforeAfterSent() {
         "rows-sections": { state: "done", result: { label: "Send feedback", at: "2026-03-12T12:05:00Z", feedback } },
       })}
       initialFocus="rows-sections"
+      reviewLayout="flip"
     />
   );
 }
