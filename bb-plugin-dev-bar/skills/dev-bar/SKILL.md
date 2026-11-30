@@ -94,6 +94,18 @@ Services appear in the order listed. Unknown fields are ignored.
   `running` or `starting` and can be stopped, with no one watching.
 - Be safe to run every 5 seconds, for `status`. It runs that often while the
   thread is on screen, and every second for 15 seconds after a button.
+- Clear `NODE_ENV` before starting a dev server. The commands inherit the bb
+  server's environment, which sets `NODE_ENV=production`, and the login shell
+  does not reset it. A dev server started with it behaves like a production
+  build: Storybook shows its sidebar, but every story spins forever and the
+  story frame throws "React Refresh runtime should not be included in the
+  production bundle". Put `unset NODE_ENV` (or `export
+  NODE_ENV=development`) near the top of the script the manifest calls, so
+  it covers every service.
+- Own every service it reports on. A service restarted by hand, outside the
+  manifest's commands, is missing from whatever the status command tracks,
+  such as a pid file, so the bar shows it as failed while it serves. Restart
+  it with the manifest's own `start` or `restart` command instead.
 
 ## Give each checkout its own ports
 
