@@ -491,6 +491,9 @@ export default async function plugin(bb: BbPluginApi) {
         bb.log.warn(`stack lookup failed, kept the last sweep's stacks: ${result.stacksError}`);
       }
       store.replaceAll(result);
+      for (const [repo, reason] of Object.entries(result.failureReasons ?? {})) {
+        bb.log.warn(`could not refresh ${repo}: ${reason}`);
+      }
       // Every row's count on first sight, and again whenever you commented
       // last, so a row is never "N new" just because this is the first sweep
       // to list it or because the newest comment is your own.
@@ -946,6 +949,7 @@ export default async function plugin(bb: BbPluginApi) {
         }),
         sweptAt: meta.sweptAt,
         failedRepos: meta.failedRepos,
+        failureReasons: meta.failureReasons,
         skippedRepos: meta.skippedRepos,
         truncated: meta.truncated,
         lastError: threadMap === null ? GH_CONTEXT_REQUIRED : meta.lastError,

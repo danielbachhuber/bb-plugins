@@ -94,11 +94,16 @@ export const MIGRATIONS = [
      dismissed_at INTEGER NOT NULL,
      PRIMARY KEY (repo, number)
    )`,
+  // Why each repository in `failed_repos` failed, as a JSON object keyed by
+  // repository, so the panel can show the error rather than only the name.
+  `ALTER TABLE meta ADD COLUMN failure_reasons TEXT NOT NULL DEFAULT '{}'`,
 ];
 
 export interface SweepMeta {
   sweptAt: number | null;
   failedRepos: string[];
+  /** Each failed repository's error, as `gh` reported it. */
+  failureReasons: Record<string, string>;
   skippedRepos: string[];
   truncated: boolean;
   lastError: string | null;
@@ -156,14 +161,15 @@ export function createStore(db: DatabaseLike): Store {
   const insertRow = db.prepare(`INSERT INTO rows (repo, number, payload) VALUES (?, ?, ?)`);
   const selectRows = db.prepare(`SELECT payload FROM rows`);
   const selectMeta = db.prepare(
-    `SELECT swept_at, failed_repos, skipped_repos, truncated, last_error FROM meta WHERE id = 1`,
+    `SELECT swept_at, failed_repos, failure_reasons, skipped_repos, truncated, last_error FROM meta WHERE id = 1`,
   );
   const upsertMeta = db.prepare(
-    `INSERT INTO meta (id, swept_at, failed_repos, skipped_repos, truncated, last_error)
-     VALUES (1, ?, ?, ?, ?, NULL)
+    `INSERT INTO meta (id, swept_at, failed_repos, failure_reasons, skipped_repos, truncated, last_error)
+     VALUES (1, ?, ?, ?, ?, ?, NULL)
      ON CONFLICT(id) DO UPDATE SET
        swept_at = excluded.swept_at,
        failed_repos = excluded.failed_repos,
+       failure_reasons = excluded.failure_reasons,
        skipped_repos = excluded.skipped_repos,
        truncated = excluded.truncated,
        last_error = NULL`,
@@ -246,6 +252,7 @@ export function createStore(db: DatabaseLike): Store {
       upsertMeta.run(
         result.sweptAt,
         JSON.stringify(result.failedRepos),
+        JSON.stringify(result.failureReasons ?? {}),
         JSON.stringify(result.skippedRepos ?? []),
         result.truncated ? 1 : 0,
       );
@@ -258,6 +265,7 @@ export function createStore(db: DatabaseLike): Store {
         | {
             swept_at: number | null;
             failed_repos: string;
+            failure_reasons: string | null;
             skipped_repos: string;
             truncated: number;
             last_error: string | null;
@@ -267,6 +275,7 @@ export function createStore(db: DatabaseLike): Store {
         return {
           sweptAt: null,
           failedRepos: [],
+          failureReasons: {},
           skippedRepos: [],
           truncated: false,
           lastError: null,
@@ -275,6 +284,7 @@ export function createStore(db: DatabaseLike): Store {
       return {
         sweptAt: meta.swept_at,
         failedRepos: JSON.parse(meta.failed_repos) as string[],
+        failureReasons: JSON.parse(meta.failure_reasons ?? "{}") as Record<string, string>,
         skippedRepos: JSON.parse(meta.skipped_repos ?? "[]") as string[],
         truncated: meta.truncated === 1,
         lastError: meta.last_error,

@@ -60,6 +60,8 @@ export type Listing = {
   staleAfterDays: number;
   sweptAt: number | null;
   failedRepos: string[];
+  /** Each failed repository's error, as `gh` reported it. */
+  failureReasons?: Record<string, string>;
   skippedRepos: string[];
   truncated: boolean;
   lastError: string | null;
@@ -623,9 +625,7 @@ export function PrListView({
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-5">
         <div className="mx-auto w-full max-w-6xl space-y-5">
           {listing.lastError ? (
-            <p className="rounded-lg border border-border p-3 text-sm text-destructive">
-              {listing.lastError}
-            </p>
+            <SweepErrorBanner title="The last sweep failed.">{listing.lastError}</SweepErrorBanner>
           ) : null}
 
           {listing.truncated ? (
@@ -635,9 +635,16 @@ export function PrListView({
           ) : null}
 
           {listing.failedRepos.length ? (
-            <p className="text-xs text-muted-foreground">
-              Could not refresh {listing.failedRepos.join(", ")}. Showing the last known rows.
-            </p>
+            <SweepErrorBanner
+              title={`Could not refresh ${listing.failedRepos.join(", ")}.`}
+              note="Showing the rows from the last sweep that reached it."
+            >
+              {listing.failedRepos.map((repo) => {
+                const reason = listing.failureReasons?.[repo];
+                if (!reason) return null;
+                return listing.failedRepos.length > 1 ? `${repo}: ${reason}` : reason;
+              }).filter(Boolean).join("\n") || null}
+            </SweepErrorBanner>
           ) : null}
 
           {listing.rows.length === 0 ? (
@@ -799,4 +806,40 @@ function sweepStackOf(row: Row): SweepStack | null {
     position: stack.position,
     entries: stack.entries.map(({ number, title, state, approved }) => ({ number, title, state, approved: approved ?? false })),
   };
+}
+
+/**
+ * A sweep problem at the top of the page, with the error `gh` gave so the
+ * cause is on screen rather than only in the plugin's log.
+ */
+export function SweepErrorBanner({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  /** What the panel is showing instead, after the title. */
+  note?: string;
+  /** The error text, drawn in monospace. */
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex gap-3 rounded-lg border border-destructive/25 bg-destructive/[0.07] px-4 py-3 text-sm"
+    >
+      <Icon name="AlertTriangle" className="mt-0.5 size-4 shrink-0 text-destructive-text" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-destructive-text">
+          <span className="font-medium">{title}</span>
+          {note ? <span className="text-destructive-text/80"> {note}</span> : null}
+        </p>
+        {children ? (
+          <pre className="whitespace-pre-wrap break-words font-mono text-xs text-destructive-text/90">
+            {children}
+          </pre>
+        ) : null}
+      </div>
+    </div>
+  );
 }

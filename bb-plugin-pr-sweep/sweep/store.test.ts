@@ -92,6 +92,7 @@ describe("store", () => {
       rows: [],
       repos: [],
       failedRepos: ["acme/flaky"],
+      failureReasons: { "acme/flaky": "HTTP 502: Bad Gateway" },
       skippedRepos: [],
       truncated: true,
       sweptAt: 1_700_000_000_000,
@@ -99,6 +100,7 @@ describe("store", () => {
     expect(store.readMeta()).toMatchObject({
       sweptAt: 1_700_000_000_000,
       failedRepos: ["acme/flaky"],
+      failureReasons: { "acme/flaky": "HTTP 502: Bad Gateway" },
       skippedRepos: [],
       truncated: true,
       lastError: null,

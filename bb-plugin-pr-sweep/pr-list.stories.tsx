@@ -811,6 +811,7 @@ export function States() {
             lastError: "gh exited 1: HTTP 502 from api.github.com",
             truncated: true,
             failedRepos: ["acme/gadgets"],
+            failureReasons: { "acme/gadgets": "unexpected end of JSON input" },
           }}
         />
       </StoryRow>

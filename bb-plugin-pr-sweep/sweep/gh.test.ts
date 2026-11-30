@@ -115,6 +115,7 @@ describe("runSweep", () => {
     };
     const result = await runSweep(gh, () => 1_700_000_000_000);
     expect(result.failedRepos).toEqual(["acme/gadgets"]);
+    expect(result.failureReasons).toEqual({ "acme/gadgets": "boom" });
     expect(result.rows).toHaveLength(1);
     expect(result.sweptAt).toBe(1_700_000_000_000);
   });

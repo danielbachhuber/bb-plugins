@@ -127,6 +127,7 @@ export async function runSweep(
   }
   const rows: ClassifiedRow[] = [];
   const failedRepos: string[] = [];
+  const failureReasons: Record<string, string> = {};
   const ids: string[] = [];
 
   for (const repo of repos) {
@@ -141,6 +142,7 @@ export async function runSweep(
     } catch (error) {
       if (error instanceof GhUnavailableError) throw error;
       failedRepos.push(repo);
+      failureReasons[repo] = ghFailure(error);
     }
   }
 
@@ -173,7 +175,7 @@ export async function runSweep(
     stacksError = ghFailure(error);
   }
 
-  return { rows, repos, failedRepos, skippedRepos, truncated, sweptAt: now(), stacksError };
+  return { rows, repos, failedRepos, failureReasons, skippedRepos, truncated, sweptAt: now(), stacksError };
 }
 
 /**

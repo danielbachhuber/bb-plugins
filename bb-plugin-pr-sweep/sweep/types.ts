@@ -181,6 +181,8 @@ export interface SweepResult {
   rows: ClassifiedRow[];
   repos: string[];
   failedRepos: string[];
+  /** Each failed repository's error, as `gh` reported it. */
+  failureReasons?: Record<string, string>;
   /** Repositories discovered but not swept, because no project here matches. */
   skippedRepos: string[];
   truncated: boolean;

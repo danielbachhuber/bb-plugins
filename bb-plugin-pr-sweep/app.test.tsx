@@ -282,6 +282,16 @@ describe("panel", () => {
     const slot = render(listing({ failedRepos: ["acme/gadgets"] }));
     await slot.findByText(/Could not refresh acme\/gadgets/);
   });
+
+  it("shows the error gh gave for a repository it could not refresh", async () => {
+    const slot = render(
+      listing({
+        failedRepos: ["acme/gadgets"],
+        failureReasons: { "acme/gadgets": "HTTP 502: Bad Gateway" },
+      }),
+    );
+    await slot.findByText("HTTP 502: Bad Gateway");
+  });
 });
 
 describe("tiers", () => {

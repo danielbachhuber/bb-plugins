@@ -215,6 +215,8 @@ export const rpcContract = defineRpcContract({
         })
         .optional(),
       failedRepos: z.array(z.string()),
+      /** Each failed repository's error, as `gh` reported it. */
+      failureReasons: z.record(z.string(), z.string()).optional(),
       /** Discovered but not swept: no project here matches their remote. */
       skippedRepos: z.array(z.string()),
       truncated: z.boolean(),
