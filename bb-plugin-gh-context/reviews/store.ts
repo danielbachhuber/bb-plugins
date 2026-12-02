@@ -1,3 +1,4 @@
+import { createItemStatements } from "../context/item-state.js";
 import type { ClassifiedRow, SweepResult } from "./types.js";
 
 
@@ -72,26 +73,13 @@ export function createStore(db: DatabaseLike): Store {
      VALUES (1, NULL, '[]', 0, ?)
      ON CONFLICT(id) DO UPDATE SET last_error = excluded.last_error`,
   );
-  const selectNotes = db.prepare(`SELECT repo, number, body FROM review_notes`);
-  const upsertNote = db.prepare(
-    `INSERT INTO review_notes (repo, number, body, updated_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(repo, number) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at`,
-  );
-  const deleteNote = db.prepare(`DELETE FROM review_notes WHERE repo = ? AND number = ?`);
+  const { selectNotes, upsertNote, deleteNote, selectSeen, insertSeen, upsertSeen } = createItemStatements(db, "pull");
   const selectSnoozes = db.prepare(`SELECT repo, number, until, snoozed_at FROM review_snoozes`);
   const upsertSnooze = db.prepare(
     `INSERT INTO review_snoozes (repo, number, until, snoozed_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(repo, number) DO UPDATE SET until = excluded.until, snoozed_at = excluded.snoozed_at`,
   );
   const deleteSnooze = db.prepare(`DELETE FROM review_snoozes WHERE repo = ? AND number = ?`);
-  const selectSeen = db.prepare(`SELECT repo, number, comments FROM review_seen`);
-  const insertSeen = db.prepare(
-    `INSERT OR IGNORE INTO review_seen (repo, number, comments, seen_at) VALUES (?, ?, ?, ?)`,
-  );
-  const upsertSeen = db.prepare(
-    `INSERT INTO review_seen (repo, number, comments, seen_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(repo, number) DO UPDATE SET comments = excluded.comments, seen_at = excluded.seen_at`,
-  );
   const writeFirstSeen = db.transaction(((rows: readonly ClassifiedRow[], now: number) => {
     for (const row of rows) insertSeen.run(row.repo, row.number, row.comments ?? 0, now);
   }) as (rows: readonly ClassifiedRow[], now: number) => void);

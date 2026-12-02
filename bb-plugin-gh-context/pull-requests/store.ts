@@ -1,3 +1,4 @@
+import { createItemStatements } from "../context/item-state.js";
 import type { ClassifiedRow, SweepResult } from "./types.js";
 
 
@@ -74,20 +75,7 @@ export function createStore(db: DatabaseLike): Store {
      ON CONFLICT(id) DO UPDATE SET last_error = excluded.last_error`,
   );
 
-  const selectNotes = db.prepare(`SELECT repo, number, body FROM pull_request_notes`);
-  const upsertNote = db.prepare(
-    `INSERT INTO pull_request_notes (repo, number, body, updated_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(repo, number) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at`,
-  );
-  const deleteNote = db.prepare(`DELETE FROM pull_request_notes WHERE repo = ? AND number = ?`);
-  const selectSeen = db.prepare(`SELECT repo, number, comments FROM pull_request_seen`);
-  const insertSeen = db.prepare(
-    `INSERT OR IGNORE INTO pull_request_seen (repo, number, comments, seen_at) VALUES (?, ?, ?, ?)`,
-  );
-  const upsertSeen = db.prepare(
-    `INSERT INTO pull_request_seen (repo, number, comments, seen_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(repo, number) DO UPDATE SET comments = excluded.comments, seen_at = excluded.seen_at`,
-  );
+  const { selectNotes, upsertNote, deleteNote, selectSeen, insertSeen, upsertSeen } = createItemStatements(db, "pull");
   const selectDismissals = db.prepare(`SELECT repo, number, fingerprint FROM pull_request_dismissals`);
   const upsertDismissal = db.prepare(
     `INSERT INTO pull_request_dismissals (repo, number, fingerprint, dismissed_at) VALUES (?, ?, ?, ?)

@@ -292,4 +292,50 @@ export const MIGRATIONS = [
      FROM milestone_threads`,
   `DROP TABLE IF EXISTS dashboard_threads`,
   `DROP TABLE IF EXISTS milestone_threads`,
+  // --- One record of notes and seen comments ---
+  // Each page kept its own notes and seen counts. They now share one table
+  // each, keyed by item, so a pull request on both the Reviews and the Pull
+  // requests page shows the same note. Where both pages had one, the newer
+  // wins. on_hold is the Issues page's.
+  `CREATE TABLE IF NOT EXISTS item_notes (
+     repo TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     body TEXT NOT NULL,
+     updated_at INTEGER NOT NULL,
+     on_hold INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (repo, kind, number)
+   )`,
+  // The comment count when an item was last opened from a page, so its row
+  // can say how many are new since.
+  `CREATE TABLE IF NOT EXISTS item_seen (
+     repo TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     comments INTEGER NOT NULL,
+     seen_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, kind, number)
+   )`,
+  `INSERT INTO item_notes (repo, kind, number, body, updated_at, on_hold)
+     SELECT repo, 'issue', number, body, updated_at, on_hold FROM issue_notes WHERE true
+     ON CONFLICT (repo, kind, number) DO NOTHING`,
+  ...["review_notes", "pull_request_notes"].map(
+    (table) => `INSERT INTO item_notes (repo, kind, number, body, updated_at)
+     SELECT repo, 'pull', number, body, updated_at FROM ${table} WHERE true
+     ON CONFLICT (repo, kind, number) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at
+       WHERE excluded.updated_at > item_notes.updated_at`,
+  ),
+  ...[
+    ["issue_seen", "issue"],
+    ["review_seen", "pull"],
+    ["pull_request_seen", "pull"],
+  ].map(
+    ([table, kind]) => `INSERT INTO item_seen (repo, kind, number, comments, seen_at)
+     SELECT repo, '${kind}', number, comments, seen_at FROM ${table} WHERE true
+     ON CONFLICT (repo, kind, number) DO UPDATE SET comments = excluded.comments, seen_at = excluded.seen_at
+       WHERE excluded.seen_at > item_seen.seen_at`,
+  ),
+  ...["review_notes", "pull_request_notes", "issue_notes", "review_seen", "pull_request_seen", "issue_seen"].map(
+    (table) => `DROP TABLE IF EXISTS ${table}`,
+  ),
 ];

@@ -41,22 +41,22 @@ describe("importLegacyDatabase", () => {
   it("copies Review Sweep's notes, seen counts, and snoozes, and not its cached rows", () => {
     const { db } = pluginsDir(true);
     expect(importLegacyDatabase(db, REVIEW_SWEEP_IMPORT, 100)).toEqual({ status: "imported", copied: 4 });
-    expect(db.prepare(`SELECT repo, number, body FROM review_notes`).all()).toEqual([
+    expect(db.prepare(`SELECT repo, number, body FROM item_notes`).all()).toEqual([
       { repo: "acme/widgets", number: 7, body: "Ask about the cache" },
     ]);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM review_seen`).get()).toEqual({ n: 2 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM item_seen`).get()).toEqual({ n: 2 });
     expect(db.prepare(`SELECT until FROM review_snoozes`).all()).toEqual([{ until: "2026-12-09" }]);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM review_rows`).get()).toEqual({ n: 0 });
   });
 
   it("runs once, and keeps a row already written here", () => {
     const { db } = pluginsDir(true);
-    db.prepare(`INSERT INTO review_notes VALUES ('acme/widgets', 7, 'Newer note', 50)`).run();
+    db.prepare(`INSERT INTO item_notes (repo, kind, number, body, updated_at) VALUES ('acme/widgets', 'pull', 7, 'Newer note', 50)`).run();
     importLegacyDatabase(db, REVIEW_SWEEP_IMPORT, 100);
-    db.prepare(`DELETE FROM review_seen`).run();
+    db.prepare(`DELETE FROM item_seen`).run();
     expect(importLegacyDatabase(db, REVIEW_SWEEP_IMPORT, 200)).toEqual({ status: "already-imported" });
-    expect(db.prepare(`SELECT body FROM review_notes`).all()).toEqual([{ body: "Newer note" }]);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM review_seen`).get()).toEqual({ n: 0 });
+    expect(db.prepare(`SELECT body FROM item_notes`).all()).toEqual([{ body: "Newer note" }]);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM item_seen`).get()).toEqual({ n: 0 });
   });
 
   it("records a machine that never had the plugin, and leaves the database usable", () => {

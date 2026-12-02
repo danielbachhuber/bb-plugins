@@ -112,12 +112,30 @@ export function importLegacyDatabase(
   return { status: "imported", copied };
 }
 
+const SEEN_COLUMNS = ["repo", "kind", "number", "comments", "seen_at"] as const;
+
+/** A sweep's notes on pull requests, into the notes every page shares. */
+const pullNotes: LegacyTable = {
+  from: "notes",
+  to: "item_notes",
+  columns: ["repo", "kind", "number", "body", "updated_at"],
+  select: ["repo", "'pull'", "number", "body", "updated_at"],
+};
+
+/** A sweep's seen comment counts on pull requests, likewise. */
+const pullSeen: LegacyTable = {
+  from: "seen",
+  to: "item_seen",
+  columns: SEEN_COLUMNS,
+  select: ["repo", "'pull'", "number", "comments", "seen_at"],
+};
+
 /** Review Sweep's notes, seen counts, and snoozes. */
 export const REVIEW_SWEEP_IMPORT: LegacyImport = {
   pluginId: "review-sweep",
   tables: [
-    { from: "notes", to: "review_notes", columns: ["repo", "number", "body", "updated_at"] },
-    { from: "seen", to: "review_seen", columns: ["repo", "number", "comments", "seen_at"] },
+    pullNotes,
+    pullSeen,
     { from: "review_snoozes", to: "review_snoozes", columns: ["repo", "number", "until", "snoozed_at"] },
   ],
 };
@@ -126,8 +144,8 @@ export const REVIEW_SWEEP_IMPORT: LegacyImport = {
 export const PR_SWEEP_IMPORT: LegacyImport = {
   pluginId: "pr-sweep",
   tables: [
-    { from: "notes", to: "pull_request_notes", columns: ["repo", "number", "body", "updated_at"] },
-    { from: "seen", to: "pull_request_seen", columns: ["repo", "number", "comments", "seen_at"] },
+    pullNotes,
+    pullSeen,
     { from: "dismissals", to: "pull_request_dismissals", columns: ["repo", "number", "fingerprint", "dismissed_at"] },
   ],
 };
@@ -136,8 +154,13 @@ export const PR_SWEEP_IMPORT: LegacyImport = {
 export const ISSUE_SWEEP_IMPORT: LegacyImport = {
   pluginId: "issue-sweep",
   tables: [
-    { from: "notes", to: "issue_notes", columns: ["repo", "number", "body", "updated_at", "on_hold"] },
-    { from: "seen", to: "issue_seen", columns: ["repo", "number", "comments", "seen_at"] },
+    {
+      from: "notes",
+      to: "item_notes",
+      columns: ["repo", "kind", "number", "body", "updated_at", "on_hold"],
+      select: ["repo", "'issue'", "number", "body", "updated_at", "on_hold"],
+    },
+    { from: "seen", to: "item_seen", columns: SEEN_COLUMNS, select: ["repo", "'issue'", "number", "comments", "seen_at"] },
     { from: "board_auto", to: "issue_board_auto", columns: ["repo", "number", "status", "applied_at"] },
     { from: "status_moves", to: "issue_status_moves", columns: ["repo", "number", "moved_at"] },
   ],

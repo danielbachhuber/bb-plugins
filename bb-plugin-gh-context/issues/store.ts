@@ -1,3 +1,4 @@
+import { createItemStatements } from "../context/item-state.js";
 import { sortRows, type IssueRow, type SweepResult } from "./types.js";
 
 
@@ -103,22 +104,7 @@ export function createStore(db: DatabaseLike): Store {
      ON CONFLICT(id) DO UPDATE SET last_error = excluded.last_error`,
   );
 
-  const selectNotes = db.prepare(`SELECT repo, number, body FROM issue_notes WHERE body != ''`);
-  const selectHolds = db.prepare(`SELECT repo, number FROM issue_notes WHERE on_hold = 1`);
-  const upsertNote = db.prepare(
-    `INSERT INTO issue_notes (repo, number, body, updated_at, on_hold) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(repo, number) DO UPDATE SET
-       body = excluded.body, updated_at = excluded.updated_at, on_hold = excluded.on_hold`,
-  );
-  const deleteNote = db.prepare(`DELETE FROM issue_notes WHERE repo = ? AND number = ?`);
-  const selectSeen = db.prepare(`SELECT repo, number, comments FROM issue_seen`);
-  const insertSeen = db.prepare(
-    `INSERT OR IGNORE INTO issue_seen (repo, number, comments, seen_at) VALUES (?, ?, ?, ?)`,
-  );
-  const upsertSeen = db.prepare(
-    `INSERT INTO issue_seen (repo, number, comments, seen_at) VALUES (?, ?, ?, ?)
-     ON CONFLICT(repo, number) DO UPDATE SET comments = excluded.comments, seen_at = excluded.seen_at`,
-  );
+  const { selectNotes, selectHolds, upsertNote, deleteNote, selectSeen, insertSeen, upsertSeen } = createItemStatements(db, "issue");
   const selectMoves = db.prepare(`SELECT repo, number, moved_at FROM issue_status_moves`);
   const upsertMove = db.prepare(
     `INSERT INTO issue_status_moves (repo, number, moved_at) VALUES (?, ?, ?)
