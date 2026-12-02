@@ -18,7 +18,7 @@ The focused thread opens in place as bb's own chat, with its Impromptu UI cards 
 
 ### Three zoom levels
 
-**Overview** shows one line per thread and no chat. **Cards** opens the focused chat with its neighbours as strips. **Live** gives the chat most of the page. Switch with the **−** and **+** buttons or the `-` and `=` keys.
+**Overview** shows one line per thread and no chat. **Cards** opens the focused chat with its neighbours as strips. **Live** gives the chat most of the page. Switch with the **−** and **+** buttons, the `-` and `=` keys, or Ctrl or Cmd with the scroll wheel, or a trackpad pinch. Each wheel gesture moves one level.
 
 ### A row under New thread
 

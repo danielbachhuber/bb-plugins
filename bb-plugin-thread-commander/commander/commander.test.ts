@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { lineFor, NO_EXTRAS, stateOf, toThreadViews, type SidebarThreadLike } from "./derive";
 import { layoutFisheye, nextFocus } from "./layout";
 import { ago, rankThreads, RECENT_MS } from "./sort";
+import { NO_GESTURE, QUIET_MS, wheelStep } from "./wheel";
 import type { LayoutItem, ThreadState, ThreadView } from "./types";
 
 const NOW = 1_800_000_000_000;
@@ -133,5 +134,33 @@ describe("derive", () => {
     expect(ago(NOW - 42 * MIN, NOW)).toBe("42m");
     expect(ago(NOW - 3 * 60 * MIN, NOW)).toBe("3h");
     expect(ago(NOW - 49 * 60 * MIN, NOW)).toBe("2d");
+  });
+});
+
+describe("wheelStep", () => {
+  const feed = (events: [number, number][]) => {
+    let gesture = NO_GESTURE;
+    const steps: number[] = [];
+    for (const [delta, at] of events) {
+      const result = wheelStep(gesture, delta, at);
+      gesture = result.gesture;
+      if (result.step) steps.push(result.step);
+    }
+    return steps;
+  };
+
+  it("steps once per gesture", () => {
+    // A pinch apart: many small negative deltas, close together.
+    expect(feed(Array.from({ length: 30 }, (_, i) => [-2, i * 16] as [number, number]))).toEqual([1]);
+    // A wheel notch down zooms out.
+    expect(feed([[100, 0]])).toEqual([-1]);
+  });
+
+  it("starts a new gesture after a pause", () => {
+    expect(feed([[100, 0], [100, 50], [-100, 50 + QUIET_MS + 1]])).toEqual([-1, 1]);
+  });
+
+  it("ignores a nudge too small to mean anything", () => {
+    expect(feed([[-3, 0], [2, 10]])).toEqual([]);
   });
 });

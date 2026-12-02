@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { lineFor } from "@/commander/derive";
 import { layoutFisheye } from "@/commander/layout";
 import { ago, rankThreads } from "@/commander/sort";
+import { NO_GESTURE, wheelStep } from "@/commander/wheel";
 import { ZOOMS, type Goal, type LayoutItem, type ThreadState, type ThreadView, type Zoom } from "@/commander/types";
 import { cn } from "@/lib/utils";
 
@@ -236,6 +237,29 @@ export function Fisheye({ threads, now, focusId, onFocus, zoom, onZoom, renderCh
     return () => window.removeEventListener("keydown", onKey);
   }, [ranked, effectiveFocus, zoom, onFocus, onZoom]);
 
+  // Ctrl or Cmd + wheel, and trackpad pinch, zoom one level per gesture; a plain wheel scrolls.
+  // Listens without `passive` so it can stop the browser zooming the whole window.
+  const root = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef({ zoom, onZoom });
+  zoomRef.current = { zoom, onZoom };
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let gesture = NO_GESTURE;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const result = wheelStep(gesture, event.deltaY, event.timeStamp);
+      gesture = result.gesture;
+      if (result.step === 0) return;
+      const { zoom: current, onZoom: setZoom } = zoomRef.current;
+      const index = ZOOMS.indexOf(current) + result.step;
+      if (index >= 0 && index < ZOOMS.length) setZoom(ZOOMS[index]);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
   // Bring the focused row into view when focus or zoom changes; one call, no layout reads.
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -246,7 +270,7 @@ export function Fisheye({ threads, now, focusId, onFocus, zoom, onZoom, renderCh
   const anchor = chatIndex === -1 ? items.findIndex((i) => i.kind === "row" && i.thread.id === effectiveFocus) : chatIndex;
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div ref={root} className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
         {FILTERS.map((f) => (
           <button
