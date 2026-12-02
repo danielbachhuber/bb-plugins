@@ -76,6 +76,10 @@
       "source": "./bb-plugin-super-diff"
     },
     {
+      "name": "thread-commander",
+      "source": "./bb-plugin-thread-commander"
+    },
+    {
       "name": "tokenomics",
       "source": "./bb-plugin-tokenomics"
     },
