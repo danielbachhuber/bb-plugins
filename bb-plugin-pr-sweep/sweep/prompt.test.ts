@@ -237,14 +237,14 @@ describe("buildPrompt: the merge check", () => {
   });
 
   it("names a reviewer whose approval carried notes", () => {
-    const prompt = mergeReady({ notedBy: ["gostelna"] });
-    expect(prompt).toContain("gostelna");
+    const prompt = mergeReady({ notedBy: ["hubber"] });
+    expect(prompt).toContain("hubber");
     expect(prompt).toMatch(/GitHub files as an approval/i);
     expect(prompt).toMatch(/read that body, not just the diff/i);
   });
 
   it("routes such a row to the code-review skill, not to triage", () => {
-    expect(mergeReady({ notedBy: ["gostelna"] })).toContain("`address-code-review` skill");
+    expect(mergeReady({ notedBy: ["hubber"] })).toContain("`address-code-review` skill");
   });
 
   it("says nothing about review notes when there are none", () => {

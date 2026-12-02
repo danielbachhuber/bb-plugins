@@ -420,7 +420,7 @@ describe("bot comments", () => {
 
 describe("a repository where CI does not run on pull requests", () => {
   it("does not flag a missing rollup as a fault", () => {
-    // psi-deploy's shape: workflows exist but none trigger on pull requests,
+    // A deploy repository's shape: workflows exist but none trigger on pull requests,
     // so every row read "no CI" forever with nothing to fix.
     const reviewed = { reviewRequests: [userRequest("hubber")] };
     const rows = classify(

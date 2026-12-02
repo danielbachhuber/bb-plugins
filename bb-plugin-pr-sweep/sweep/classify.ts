@@ -183,7 +183,7 @@ function isAwaitingReReview(pr: RawPullRequest): boolean {
  *
  * An empty rollup usually means CI failed to run and is worth flagging. It
  * means nothing, though, in a repository where CI does not run on pull
- * requests at all — psi-deploy has workflows, but none of them trigger here,
+ * requests at all — a deploy repository can have workflows, but none of them trigger here,
  * so every pull request reads "no CI" forever with nothing to fix.
  */
 export function repoRunsChecks(prs: readonly RawPullRequest[]): boolean {
