@@ -434,7 +434,7 @@ bb impromptu-ui hide [--key <name>]
 
 Hides the view from above this thread's composer, as the archive button on its header does. Run it when a view's items are settled, rather than asking the user to dismiss it. When a later round replaces a view under a different key, publish the new one with `--replaces <old key>` instead, which hides the old view once the new one is up. The view and what the user did to it stay readable with `state`, and the next `publish` under the same key shows it again.
 
-To take only the cards the user has already acted on out of this thread's views, and hide the views with nothing left open, run `bb impromptu-ui clear-resolved`. The `clear-resolved-cards` skill covers it.
+To take only the cards the user has already acted on out of this thread's views, and hide the views with nothing left open, run `bb impromptu-ui clear-resolved`. The `impromptu-ui-refresh-cards` skill covers it.
 
 ## When it falls short
 

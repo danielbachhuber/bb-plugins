@@ -1,6 +1,6 @@
 ---
-name: clear-resolved-cards
-description: Use when the user invokes /clear-resolved-cards, or asks to clear, tidy, or remove the Impromptu UI cards above the composer that have already been handled, such as "clear the done cards", "get rid of the resolved ones", or "only show what's still open", or to clear cards that are stale because their work is already done, here or on the default branch.
+name: impromptu-ui-refresh-cards
+description: Use when the user invokes /impromptu-ui-refresh-cards, or asks to clear, tidy, or remove the Impromptu UI cards above the composer that have already been handled, such as "clear the done cards", "get rid of the resolved ones", or "only show what's still open", or to clear cards that are stale because their work is already done, here or on the default branch.
 ---
 
 # Clear resolved cards
