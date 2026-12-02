@@ -1,0 +1,184 @@
+import Database from "better-sqlite3";
+import { describe, expect, it } from "vitest";
+import { MIGRATIONS } from "../migrations.js";
+import { createStore } from "./store.js";
+import type { ClassifiedRow, SweepResult } from "./types.js";
+import { NOW } from "./fixtures.js";
+
+function freshStore() {
+  const db = new Database(":memory:");
+  for (const statement of MIGRATIONS) db.exec(statement);
+  return createStore(db as never);
+}
+
+function row(overrides: Partial<ClassifiedRow> = {}): ClassifiedRow {
+  return {
+    repo: "acme/widgets",
+    number: 1,
+    title: "Add the widget endpoint",
+    url: "https://github.com/acme/widgets/pull/1",
+    author: "octocat",
+    isDraft: false,
+    state: "first-look",
+    requestedAt: NOW - 86_400_000 * 4,
+    lastReviewedAt: null,
+    requestedReviewers: ["you"],
+    size: { additions: 40, deletions: 6, changedFiles: 3 },
+    ...overrides,
+  };
+}
+
+function result(rows: ClassifiedRow[], overrides: Partial<SweepResult> = {}): SweepResult {
+  return { rows, skippedRepos: [], truncated: false, sweptAt: NOW, ...overrides };
+}
+
+describe("store", () => {
+  it("round-trips a row with its reviewer list and nested size intact", () => {
+    const store = freshStore();
+    store.replaceAll(
+      result([
+        row({
+          state: "re-review",
+          lastReviewedAt: NOW - 999,
+          requestedReviewers: ["you", "platform"],
+        }),
+      ]),
+    );
+    expect(store.readRows()[0]).toMatchObject({
+      repo: "acme/widgets",
+      state: "re-review",
+      lastReviewedAt: NOW - 999,
+      requestedReviewers: ["you", "platform"],
+      size: { additions: 40, changedFiles: 3 },
+    });
+  });
+
+  it("replaces the whole queue, since one call returns all of it", () => {
+    // Unlike pr-sweep there is no per-repository partial state to preserve: a
+    // row absent from a successful sweep is a review that left the queue.
+    const store = freshStore();
+    store.replaceAll(result([row({ number: 1 }), row({ number: 2 })]));
+    store.replaceAll(result([row({ number: 2 })]));
+    expect(store.readRows().map((entry) => entry.number)).toEqual([2]);
+  });
+
+  it("clears a previous error once a sweep succeeds", () => {
+    const store = freshStore();
+    store.recordFailure("gh exploded");
+    expect(store.readMeta().lastError).toBe("gh exploded");
+    store.replaceAll(result([row()]));
+    expect(store.readMeta().lastError).toBeNull();
+  });
+
+  it("leaves the last known rows in place when a sweep fails", () => {
+    const store = freshStore();
+    store.replaceAll(result([row()]));
+    store.recordFailure("gh exploded");
+    expect(store.readRows()).toHaveLength(1);
+    expect(store.readMeta().sweptAt).toBe(NOW);
+  });
+
+  it("reports empty meta before the first sweep", () => {
+    expect(freshStore().readMeta()).toEqual({
+      sweptAt: null,
+      skippedRepos: [],
+      truncated: false,
+      lastError: null,
+    });
+  });
+
+  it("persists the repositories the project filter held back", () => {
+    // The panel's only evidence that a filter, not an empty queue, emptied it.
+    const store = freshStore();
+    store.replaceAll(result([], { skippedRepos: ["acme/gadgets"] }));
+    expect(store.readMeta().skippedRepos).toEqual(["acme/gadgets"]);
+  });
+
+  it("persists truncation", () => {
+    const store = freshStore();
+    store.replaceAll(result([row()], { truncated: true }));
+    expect(store.readMeta().truncated).toBe(true);
+  });
+
+  describe("snoozes", () => {
+    it("records the day and when, replaces it on a second snooze, and forgets it on waking", () => {
+      const store = freshStore();
+      store.setSnooze("acme/widgets", 12, "2026-10-20", 5);
+      expect(store.snoozes().get("acme/widgets#12")).toEqual({ until: "2026-10-20", snoozedAt: 5 });
+      store.setSnooze("acme/widgets", 12, "2026-10-27", 9);
+      expect([...store.snoozes().values()]).toEqual([{ until: "2026-10-27", snoozedAt: 9 }]);
+      store.setSnooze("acme/widgets", 12, null, 10);
+      expect(store.snoozes().size).toBe(0);
+    });
+  });
+
+  describe("notes", () => {
+    it("saves a note and reads it back by pull request", () => {
+      const store = freshStore();
+      store.setNote("acme/widgets", 12, "Ask octocat about the retry", 1);
+      expect(store.notes().get("acme/widgets#12")).toBe("Ask octocat about the retry");
+    });
+
+    it("replaces a note rather than keeping two", () => {
+      const store = freshStore();
+      store.setNote("acme/widgets", 12, "First", 1);
+      store.setNote("acme/widgets", 12, "Second", 2);
+      expect([...store.notes().values()]).toEqual(["Second"]);
+    });
+
+    it("deletes the note when the new text is empty, rather than saving blank text", () => {
+      const store = freshStore();
+      store.setNote("acme/widgets", 12, "First", 1);
+      store.setNote("acme/widgets", 12, "   ", 2);
+      expect(store.notes().has("acme/widgets#12")).toBe(false);
+    });
+
+    it("keys by repository as well as number", () => {
+      const store = freshStore();
+      store.setNote("acme/widgets", 12, "Widgets", 1);
+      store.setNote("acme/gadgets", 12, "Gadgets", 1);
+      expect(store.notes().get("acme/gadgets#12")).toBe("Gadgets");
+    });
+
+    it("keeps a note across a sweep, which replaces every row", () => {
+      const store = freshStore();
+      store.setNote("acme/widgets", 1, "Kept", 1);
+      store.replaceAll(result([row()]));
+      expect(store.notes().get("acme/widgets#1")).toBe("Kept");
+    });
+  });
+
+  describe("seen comment counts", () => {
+    it("records the count on first sight, so a first sync shows nothing new", () => {
+      const store = freshStore();
+      store.recordFirstSeen([row({ number: 12, comments: 5 })], 1);
+      expect(store.seenCounts().get("acme/widgets#12")).toBe(5);
+    });
+
+    it("never moves a count it already has on a later sweep", () => {
+      const store = freshStore();
+      store.recordFirstSeen([row({ number: 12, comments: 5 })], 1);
+      store.recordFirstSeen([row({ number: 12, comments: 8 })], 2);
+      expect(store.seenCounts().get("acme/widgets#12")).toBe(5);
+    });
+
+    it("reads a row stored before the count existed as zero comments", () => {
+      const store = freshStore();
+      store.recordFirstSeen([row({ number: 12 })], 1);
+      expect(store.seenCounts().get("acme/widgets#12")).toBe(0);
+    });
+
+    it("moves the count up to the current one when the pull request is opened", () => {
+      const store = freshStore();
+      store.recordFirstSeen([row({ number: 12, comments: 5 })], 1);
+      store.markSeen("acme/widgets", 12, 8, 2);
+      expect(store.seenCounts().get("acme/widgets#12")).toBe(8);
+    });
+
+    it("marks a pull request seen that no sweep has recorded yet", () => {
+      const store = freshStore();
+      store.markSeen("acme/widgets", 12, 3, 1);
+      expect(store.seenCounts().get("acme/widgets#12")).toBe(3);
+    });
+  });
+});

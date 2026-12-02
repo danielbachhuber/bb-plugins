@@ -1,13 +1,19 @@
-# bb-plugin-gh-context
+# GH Context
 
-A banner above the composer that shows what a thread is about on GitHub: its
-pull request, its place in a stack, and who is reviewing it, the issues it works on, its committed or uncommitted changes, a
-merge button, and a Harvest timer. It takes the place of bb's own prompt
-context banner, which it hides.
+GitHub in bb, in two places:
+
+- A banner above the composer that shows what a thread is about on GitHub: its
+  pull request, its place in a stack, and who is reviewing it, the issues it
+  works on, its committed or uncommitted changes, a merge button, and a
+  Harvest timer. It takes the place of bb's own prompt context banner, which
+  it hides.
+- A **Reviews** page in bb's navigation, listing every open pull request
+  waiting on a review from you, with a button to start a review thread for
+  each.
 
 It is also the one record of which threads belong to which GitHub issues and
-pull requests. PR Sweep, Review Sweep, and Issue Sweep read and write their
-thread links through it.
+pull requests. The Reviews page uses it directly, and PR Sweep and Issue Sweep
+read and write their thread links through it.
 
 ## Install on a new machine
 
@@ -26,6 +32,33 @@ bb plugin install . --yes
   timer started there is recorded against the first linked issue assigned to
   you, which is the work being billed; without one, against the pull request,
   and without that, the first linked issue.
+
+## The Reviews page
+
+One list of every open pull request where you, or a team you are on, are a
+requested reviewer, across all repositories. It is ordered Now, Next, and
+Later by what needs you: re-reviews and requests waiting longer than **Stale
+after (days)** come first, then new requests and drafts, then snoozed ones.
+Within a run the oldest request is first.
+
+Each row has a local note, a count of comments new since you last opened the
+pull request, its checks and reviewers, and the comments a click away.
+**Start review** opens bb's composer with a review prompt in a new worktree;
+the row then links to that thread. **Snooze** sinks a request to one line
+until a day you pick, or until it is requested again. **Batch** starts reviews
+for several requests at once. The page's icon in bb's navigation shows how
+many requests have waited too long, in red.
+
+The sweep runs one GitHub GraphQL search every **Sync interval** (5 minutes by
+default), and on **Refresh**. Clicking the sync time shows what the past hour
+of sweeps cost against GitHub's rate limit. Comments are fetched only when you
+open them. The listing is replaced on each sweep; notes, seen counts, and
+snoozes stay until you change them.
+
+Review Sweep was a separate plugin before this page. On first start GH Context
+copies its notes, seen counts, and snoozes from that plugin's database, once.
+`node scripts/copy-sweep-settings.mjs review-sweep` copies any of its settings
+you had changed.
 
 ## Which issues a thread is about
 
@@ -145,9 +178,19 @@ has not mounted, or has failed, keeps bb's.
 | --- | --- | --- |
 | Path to the gh CLI | `gh` | Which `gh` to run |
 | Hide bb's own banner | `on` | Whether bb's prompt context banner is hidden where this one is drawn |
+| Reviews: sync interval (minutes) | `5` | How often the Reviews page sweeps |
+| Reviews: only show repositories checked out here | `on` | List only requests in repositories a bb project here has as a remote |
+| Reviews: also show these repositories | blank | Comma or newline separated `owner/name`, listed even without a checkout |
+| Reviews: stale after (days) | `2` | How long a request waits before it moves up into Now |
+| Reviews: model for review threads | blank | Model for Start review and Batch; blank takes the provider's default |
+| Reviews: permission mode for spawned threads | `full` | `full` lets the thread read the pull request from GitHub |
+| Reviews: provider for spawned threads | `claude-code` | The review prompt uses a Claude Code skill |
 
 ## For the sweeps
 
+The Reviews page reads and writes links in-process, recorded as
+`spawned:review-sweep` so threads started before it moved here still count.
+For the sweeps that are still separate plugins,
 `bb-plugin-gh-context/links` is a bridge over bb's plugin RPC:
 
 ```ts
@@ -176,7 +219,10 @@ display-only.
 | Path | What it holds |
 | --- | --- |
 | `context/rules.ts` | The three linking rules, as pure functions over prompt text and pull request data |
+| `migrations.ts` | Every table, for the banner and the Reviews page, in one append-only list |
+| `legacy-import.ts` | Copies a retired sweep plugin's notes and seen counts in, once |
 | `context/store.ts` | `thread_links` and `prompt_scan` |
+| `context/local-links.ts` | The links bridge for a page that runs inside this plugin |
 | `context/gh.ts` | The only place `gh` runs, with its cache |
 | `context/checks.ts` | Counts a pull request's checks from `gh`'s rollup the way bb does, and lists them for the checks menu |
 | `context/contract.ts` | The RPC contract, including the bridge's methods and Harvest's relayed ones |
@@ -188,6 +234,8 @@ display-only.
 | `server.ts` | Assembles a thread's context, scans prompts, and serves the links |
 | `app.tsx` | Loads the context and registers the banner and the content script |
 | `banner.stories.tsx` | bb's banner and this one side by side, and one row per state |
+| `reviews/` | The Reviews page: its sweep, ordering, store, RPC methods (`reviews.*`), and panel |
+| `review-list.stories.tsx` | The Reviews page's states |
 
 ## Working on it
 

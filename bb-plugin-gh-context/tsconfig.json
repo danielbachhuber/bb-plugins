@@ -28,6 +28,13 @@
     "context",
     "components",
     "lib",
-    "hooks"
+    "hooks",
+    "migrations.ts",
+    "legacy-import.ts",
+    "reviews"
+  ],
+  "exclude": [
+    "reviews/*.test.ts",
+    "reviews/*.test.tsx"
   ]
 }

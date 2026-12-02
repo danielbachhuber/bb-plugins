@@ -1,34 +1,6 @@
 import type { IssueRef } from "./rules.js";
 
-/**
- * APPEND-ONLY. Statement index is the migration id. Never edit or reorder a
- * shipped statement; only push new ones.
- */
-export const MIGRATIONS = [
-  // One row per reason a thread is linked to an item. `source` is part of the
-  // key, so a thread a sweep started whose prompt also names the issue is
-  // recorded twice, and "threads I started" never depends on how a prompt
-  // happened to read.
-  `CREATE TABLE IF NOT EXISTS thread_links (
-     thread_id TEXT NOT NULL,
-     repo TEXT NOT NULL,
-     kind TEXT NOT NULL,
-     number INTEGER NOT NULL,
-     source TEXT NOT NULL,
-     created_at INTEGER NOT NULL,
-     PRIMARY KEY (thread_id, repo, kind, number, source)
-   )`,
-  `CREATE INDEX IF NOT EXISTS thread_links_item ON thread_links (repo, kind, number)`,
-  // A first prompt never changes, so it is read once per thread, ever.
-  `CREATE TABLE IF NOT EXISTS prompt_scan (
-     thread_id TEXT PRIMARY KEY,
-     scanned_at INTEGER NOT NULL
-   )`,
-  // The pull request a prompt names became a link after the first threads had
-  // been scanned for issues only. Scanning again is safe: links are inserted
-  // or ignored.
-  `DELETE FROM prompt_scan`,
-];
+export { MIGRATIONS } from "../migrations.js";
 
 export type ItemKind = "issue" | "pull";
 

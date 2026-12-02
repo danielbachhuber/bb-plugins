@@ -1,5 +1,9 @@
 # bb-plugin-review-sweep
 
+**Retired.** This plugin is now the Reviews page in
+[GH Context](../bb-plugin-gh-context), which copies its notes, seen counts,
+and snoozes on first start. This directory is kept for reference.
+
 A bb sidebar panel listing every open pull request waiting on a review from you,
 across all repositories, in one list ordered by what needs you: Now, then Next,
 then Later, and oldest request first within each run.

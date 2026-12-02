@@ -24,6 +24,8 @@ import {
   type IssueRef,
 } from "./context/rules.js";
 import { MIGRATIONS, createStore, type DatabaseLike } from "./context/store.js";
+import { REVIEW_SWEEP_IMPORT, importLegacyDatabase, type ImportDatabase } from "./legacy-import.js";
+import { registerReviews } from "./reviews/register.js";
 
 export { rpcContract };
 
@@ -74,6 +76,18 @@ export default async function plugin(bb: BbPluginApi) {
   bb.storage.migrate(db, MIGRATIONS);
   const store = createStore(db as unknown as DatabaseLike);
   const harvest = createHarvestBridge(bb);
+
+  // What the retired sweep plugins knew about you, copied in once.
+  for (const spec of [REVIEW_SWEEP_IMPORT]) {
+    try {
+      const outcome = importLegacyDatabase(db as unknown as ImportDatabase, spec, Date.now());
+      if (outcome.status === "imported") {
+        bb.log.info(`copied ${outcome.copied} row(s) from ${spec.pluginId}'s database`);
+      }
+    } catch (error) {
+      bb.log.warn(`could not copy ${spec.pluginId}'s database: ${String(error)}`);
+    }
+  }
 
   // Rebuilt when the gh path setting changes, so its cache does not outlive it.
   let gh: { path: string; client: Gh } | null = null;
@@ -494,6 +508,14 @@ export default async function plugin(bb: BbPluginApi) {
       publish(null);
       return null;
     },
+  });
+
+  registerReviews(bb, {
+    db: db as unknown as DatabaseLike,
+    contextStore: store,
+    harvest,
+    ghPath: async () => (await settings.get()).ghPath,
+    contextChanged: publish,
   });
 
   // A turn ending is when commits land and pull requests open, and bb has no

@@ -1,0 +1,41 @@
+#!/usr/bin/env node
+// Copies a retired sweep plugin's settings onto gh-context's prefixed keys,
+// once, on a machine that had changed them. Only values that differ from the
+// old plugin's defaults are copied, so gh-context's own defaults stay in
+// charge of everything nobody chose.
+//
+//   node scripts/copy-sweep-settings.mjs review-sweep [--dry-run]
+import { execFileSync } from "node:child_process";
+
+const MAPS = {
+  "review-sweep": {
+    syncIntervalMinutes: "reviewsSyncIntervalMinutes",
+    // gh-context has one gh path for everything it does.
+    ghPath: "ghPath",
+    filterToProjects: "reviewsFilterToProjects",
+    extraRepositories: "reviewsExtraRepositories",
+    staleAfterDays: "reviewsStaleAfterDays",
+    model: "reviewsModel",
+    permissionMode: "reviewsPermissionMode",
+    providerId: "reviewsProviderId",
+  },
+};
+
+const [pluginId, ...flags] = process.argv.slice(2);
+const dryRun = flags.includes("--dry-run");
+const map = MAPS[pluginId];
+if (!map) {
+  console.error(`usage: copy-sweep-settings.mjs <${Object.keys(MAPS).join("|")}> [--dry-run]`);
+  process.exit(1);
+}
+
+const config = JSON.parse(execFileSync("bb", ["plugin", "config", pluginId, "--json"], { encoding: "utf8" }));
+let copied = 0;
+for (const [from, to] of Object.entries(map)) {
+  const value = config.values?.[from];
+  if (value === undefined || value === config.schema?.[from]?.default) continue;
+  console.log(`${pluginId}.${from} -> gh-context.${to}`);
+  if (!dryRun) execFileSync("bb", ["plugin", "config", "gh-context", "set", to, String(value)]);
+  copied += 1;
+}
+console.log(copied === 0 ? "Nothing to copy: every setting is at its default." : `${dryRun ? "Would copy" : "Copied"} ${copied}.`);

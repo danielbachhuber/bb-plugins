@@ -94,7 +94,7 @@ These are installed from this checkout only, not from the marketplace.
 | `bb-plugin-contributor-dashboard` | `contributor-dashboard` | A dashboard of how people contribute to one GitHub repository, from a local mirror of its pull requests, reviews, issues and releases; it opens with a flow diagram of the delivery stages, showing what is waiting in each step and where everything opened in the period went, including skipped reviews and work sent back, then a Milestones section of every open milestone, how much is closed and whether issues arrive faster than they close, each opening its issues by where they stand, then an Issues and a Pull requests section time each step with the median, p75 and p90, chart the issues closed each week by issue type, and chart, for everyone and per person, the pull requests opened and merged and the reviews requested and given and, for each team asked, who picked its reviews up and what still waits on it, with the work that bled into a later week, over a preset span or a range of dates you pick, and ends with each GitHub release's pull requests by kind, its patches, and who merged and reviewed them; a step, a name, a team, or a section heading opens its own page, a team's adding up what its members did, a person's starting with a square per day for each kind of their activity, then a bar per open issue assigned to them from when it was opened to today, and every row in a list names its assignee and starts a thread on it, and the open lists sort, filter, and batch into one main thread with a subthread for each. Agents can read one person's activity over a period as JSON with `bb contributor-dashboard activity`. |
 | `bb-plugin-dev-bar` | `dev-bar` | A status bar that starts, stops, and restarts a checkout's dev services, and stops them when its last thread is archived or deleted. |
 | `bb-plugin-diff-comment` | `diff-comment` | Leave review comments on a thread's diff and ask the agent about each one, with the pull request's review comments on the same lines. |
-| `bb-plugin-gh-context` | `gh-context` | Replaces bb's composer banner with the thread's pull request, its stack and reviewers, linked issues, its changes, and a Harvest timer. |
+| `bb-plugin-gh-context` | `gh-context` | Shows each thread's pull request, issues, and Harvest timer above the composer, and the reviews waiting on you on a Reviews page. |
 | `bb-plugin-hacks` | `hacks` | Local patches to bb's own UI, each one standing in for a fix that has not landed upstream yet. Currently: remembers the changes panel's stacked/split view mode and line-wrap toggle across reloads, remembers each thread's range (such as Uncommitted changes) when you switch away and back, opens the unread files bb folds away in a large diff, adds a button to each sidebar project that opens its checkout in your editor, shows whether each project's checkout is behind origin and pulls it on click, then runs its sync script, starts diff, markdown, and plain-text code blocks in chat wrapped, shows an image file's new contents when it changes on disk, and adds a Close all tabs button to the side panel. |
 | `bb-plugin-harvest` | `harvest` | Connects bb to Harvest so other plugins can start and stop timers on GitHub issues and pull requests. |
 | `bb-plugin-issue-sweep` | `issue-sweep` | Open GitHub issues assigned to you, split into what needs you and everything else grouped by board status, with local notes, an On hold box that sinks an issue to the bottom, new comment counts, and the comments a click away. Clicking the sync time shows what the past hour of sweeps cost against GitHub's rate limit. Needs gh-context. |
@@ -103,7 +103,6 @@ These are installed from this checkout only, not from the marketplace.
 | `bb-plugin-plugin-shelf` | `plugin-shelf` | Lists the plugins in your bb-plugins checkout as published and current, published with commits not yet released (with those commits), or personal, with each published plugin's install count, on a My plugins page in bb's Plugins screen, with a button on each to start a thread on it and one to publish an update where one is due. |
 | `bb-plugin-presentations` | `presentations` | Give a talk from a bb thread: the agent writes the slides as numbered markdown files, and a Present button shows them beside the chat with each file listed for editing, a full-screen mode, and a separate window for the projector, styled by the deck's own `style.css` when it has one. |
 | `bb-plugin-pr-sweep` | `pr-sweep` | Open pull requests you authored in one list, newest first with in-progress ones on top and those waiting on others closed to one line at the bottom, with local notes, new comment counts, review comments a click away, a Dismiss for failing checks you cannot fix, and stacked pull requests grouped by stack. Clicking the sync time shows what the past hour of sweeps cost against GitHub's rate limit. Its icon in bb's navigation shows how many need you, in red. Needs gh-context. |
-| `bb-plugin-review-sweep` | `review-sweep` | Open pull requests waiting on a review from you in one list, ordered Now, Next, and Later by what needs you, oldest request first, with local notes, new comment counts, comments a click away, and stacked pull requests grouped by stack, a Snooze that sinks a request to one line until a day you pick, plus Batch to start reviews for several at once. Clicking the sync time shows what the past hour of sweeps cost against GitHub's rate limit. Its icon in bb's navigation shows how many have waited too long, in red. Needs gh-context. |
 | `bb-plugin-thread-commander` | `thread-commander` | Every thread on one page, sorted by what needs you, with the focused thread open as a live chat you can answer. |
 | `bb-plugin-weekly-review` | `weekly-review` | One page of what you actually did this week, gathered at 7am and 1pm on weekdays, sorted into workstreams by rules you refine, and set against the priorities in last week's entry, to write the journal entry from. It sends those priorities to the Now page, with each one's hours, and shows which you checked off there. A skill writes up the work of any thread as a journal entry in the same format, and adds it to the doc once you have edited and accepted it. Another drafts last month's wins from the journal into your wins doc. |
 
@@ -117,6 +116,7 @@ be installed on every machine yet.
 
 | Directory | What it was |
 | --- | --- |
+| `bb-plugin-review-sweep` | Listed the open pull requests waiting on a review from you, with notes, snoozes, and Batch. Moved into GH Context as its Reviews page. |
 | `bb-plugin-new-issue` | Drafted a GitHub issue from a few lines of notes, in a thread that ran the draft-issue-description skill. Not in active use. |
 | `bb-plugin-super-diff-v1` | The first Super Diff: an agent grouped a branch's hunks into concerns, with a checkmark per hunk and test changes shown as Gherkin scenarios. Replaced by `bb-plugin-super-diff`. |
 | `bb-plugin-thread-overview` | A band under each thread's header saying what the thread is for, what has been done so far, and which step it is on, written by the agent as it works and edited by you in place. Deprecated for now. |
@@ -137,13 +137,14 @@ rebuilt. It is published to npm, because a plugin installed from the
 marketplace cannot reach a sibling directory's dependencies; in this checkout
 npm links the local copy.
 
-`bb-plugin-harvest` is also a `file:` dependency of the three sweeps, which use
+`bb-plugin-harvest` is also a `file:` dependency of the sweeps, which use
 its timer components to draw a clock on each row.
 
-`bb-plugin-gh-context` is a `file:` dependency of the three sweeps too, and a
-plugin they need installed. It holds the one record of which threads belong to
-which issues and pull requests; the sweeps read and write it through
-`bb-plugin-gh-context/links` rather than each keeping a table of their own.
+`bb-plugin-gh-context` is a `file:` dependency of PR Sweep and Issue Sweep
+too, and a plugin they need installed. It holds the one record of which
+threads belong to which issues and pull requests; those sweeps read and write
+it through `bb-plugin-gh-context/links` rather than each keeping a table of
+their own. Its Reviews page uses the record directly.
 
 ## Setting up
 

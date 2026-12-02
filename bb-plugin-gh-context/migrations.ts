@@ -1,0 +1,85 @@
+/**
+ * Every table in gh-context's one database, for the banner and for each sweep
+ * it hosts. bb keeps one migration list per database, so this is the only one.
+ *
+ * APPEND-ONLY. Statement index is the migration id. Never edit or reorder a
+ * shipped statement; only push new ones, at the end, whichever part of the
+ * plugin they belong to.
+ */
+export const MIGRATIONS = [
+  // --- Thread links (the banner, and every sweep's record of its threads) ---
+  // One row per reason a thread is linked to an item. `source` is part of the
+  // key, so a thread a sweep started whose prompt also names the issue is
+  // recorded twice, and "threads I started" never depends on how a prompt
+  // happened to read.
+  `CREATE TABLE IF NOT EXISTS thread_links (
+     thread_id TEXT NOT NULL,
+     repo TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     source TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     PRIMARY KEY (thread_id, repo, kind, number, source)
+   )`,
+  `CREATE INDEX IF NOT EXISTS thread_links_item ON thread_links (repo, kind, number)`,
+  // A first prompt never changes, so it is read once per thread, ever.
+  `CREATE TABLE IF NOT EXISTS prompt_scan (
+     thread_id TEXT PRIMARY KEY,
+     scanned_at INTEGER NOT NULL
+   )`,
+  // The pull request a prompt names became a link after the first threads had
+  // been scanned for issues only. Scanning again is safe: links are inserted
+  // or ignored.
+  `DELETE FROM prompt_scan`,
+
+  // --- Reviews ---
+  // The last sweep's review requests, replaced whole on each sweep.
+  `CREATE TABLE IF NOT EXISTS review_rows (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     payload TEXT NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // When the reviews last swept, what the project filter dropped, and why the
+  // last sweep failed, so the page can explain an empty list.
+  `CREATE TABLE IF NOT EXISTS review_meta (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     swept_at INTEGER,
+     skipped_repos TEXT NOT NULL DEFAULT '[]',
+     truncated INTEGER NOT NULL DEFAULT 0,
+     last_error TEXT
+   )`,
+  // The local next-step note on a review. Never sent to GitHub.
+  `CREATE TABLE IF NOT EXISTS review_notes (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     body TEXT NOT NULL,
+     updated_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // The comment count when a pull request was last opened from the page, so
+  // its row can say how many are new since.
+  `CREATE TABLE IF NOT EXISTS review_seen (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     comments INTEGER NOT NULL,
+     seen_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // Review requests snoozed from the page: until which day (YYYY-MM-DD), and
+  // when. The request comes back on that day, or sooner when it is made again.
+  `CREATE TABLE IF NOT EXISTS review_snoozes (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     until TEXT NOT NULL,
+     snoozed_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // Which retired sweep plugins' databases have been copied in, so each is
+  // copied once.
+  `CREATE TABLE IF NOT EXISTS legacy_imports (
+     plugin_id TEXT PRIMARY KEY,
+     imported_at INTEGER NOT NULL,
+     copied INTEGER NOT NULL
+   )`,
+];

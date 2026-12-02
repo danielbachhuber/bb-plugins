@@ -1,0 +1,117 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/**
+ * Copies what a retired sweep plugin knew about you into gh-context's own
+ * database, once: notes, seen counts, snoozes and the like. The sweep's cached
+ * listing is not copied, since the next sweep rebuilds it.
+ *
+ * bb keeps each plugin's database at `<plugins dir>/<plugin id>/data.db`, and
+ * keeps it after the plugin is uninstalled, so the retired plugin's file sits
+ * beside this one's directory.
+ */
+export interface LegacyTable {
+  /** The table in the retired plugin's database. */
+  from: string;
+  /** The table here, already created by a migration. */
+  to: string;
+  /** Columns copied, by the same name on both sides. */
+  columns: readonly string[];
+}
+
+export interface LegacyImport {
+  pluginId: string;
+  tables: readonly LegacyTable[];
+}
+
+interface StatementLike {
+  run(...params: unknown[]): { changes: number | bigint };
+  get(...params: unknown[]): unknown;
+}
+
+export interface ImportDatabase {
+  readonly name: string;
+  prepare(sql: string): StatementLike;
+  exec(sql: string): unknown;
+}
+
+export type ImportOutcome =
+  | { status: "already-imported" }
+  | { status: "no-legacy-database" }
+  | { status: "imported"; copied: number };
+
+const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
+
+function quoted(name: string): string {
+  if (!IDENTIFIER.test(name)) throw new Error(`not a table or column name: ${name}`);
+  return `"${name}"`;
+}
+
+/** Where a sibling plugin's database would be, beside this plugin's. */
+export function legacyDatabasePath(ownDatabasePath: string, pluginId: string): string {
+  return join(dirname(dirname(ownDatabasePath)), pluginId, "data.db");
+}
+
+/**
+ * Copies each table's rows across, keeping a row already here, and records the
+ * import so it never runs again. A retired plugin with no database, such as on
+ * a machine that never installed it, is recorded too.
+ */
+export function importLegacyDatabase(
+  db: ImportDatabase,
+  spec: LegacyImport,
+  now: number,
+  path = legacyDatabasePath(db.name, spec.pluginId),
+): ImportOutcome {
+  if (db.prepare(`SELECT 1 FROM legacy_imports WHERE plugin_id = ?`).get(spec.pluginId) !== undefined) {
+    return { status: "already-imported" };
+  }
+  const record = db.prepare(
+    `INSERT INTO legacy_imports (plugin_id, imported_at, copied) VALUES (?, ?, ?)`,
+  );
+  if (!existsSync(path)) {
+    record.run(spec.pluginId, now, 0);
+    return { status: "no-legacy-database" };
+  }
+
+  // ATTACH cannot run inside a transaction, so it brackets one.
+  db.prepare(`ATTACH DATABASE ? AS legacy`).run(path);
+  let copied = 0;
+  try {
+    db.exec("BEGIN");
+    try {
+      for (const table of spec.tables) {
+        const exists = db
+          .prepare(`SELECT 1 FROM legacy.sqlite_master WHERE type = 'table' AND name = ?`)
+          .get(table.from);
+        if (exists === undefined) continue;
+        const columns = table.columns.map(quoted).join(", ");
+        const result = db
+          .prepare(
+            `INSERT OR IGNORE INTO main.${quoted(table.to)} (${columns})
+             SELECT ${columns} FROM legacy.${quoted(table.from)}`,
+          )
+          .run();
+        copied += Number(result.changes);
+      }
+      record.run(spec.pluginId, now, copied);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  } finally {
+    db.exec("DETACH DATABASE legacy");
+  }
+  return { status: "imported", copied };
+}
+
+/** Review Sweep's notes, seen counts, and snoozes. */
+export const REVIEW_SWEEP_IMPORT: LegacyImport = {
+  pluginId: "review-sweep",
+  tables: [
+    { from: "notes", to: "review_notes", columns: ["repo", "number", "body", "updated_at"] },
+    { from: "seen", to: "review_seen", columns: ["repo", "number", "comments", "seen_at"] },
+    { from: "review_snoozes", to: "review_snoozes", columns: ["repo", "number", "until", "snoozed_at"] },
+  ],
+};

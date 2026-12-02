@@ -15,6 +15,8 @@ import { ContextBanner } from "./components/context-banner";
 import type { MergeMethod, RunningReference, ThreadContext, rpcContract } from "./context/contract";
 import { harvestItem } from "./context/harvest-item";
 import * as hideDefaultBanner from "./context/hide";
+import { navBadgeRedContentScript } from "@danielbachhuber/bb-plugin-component-library/nav-badge";
+import { registerReviewsApp } from "./reviews/app";
 
 /** Must match `REALTIME_CHANNEL` in server.ts, which the app cannot import. */
 const REALTIME_CHANNEL = "context-changed";
@@ -202,4 +204,7 @@ export default definePluginApp((app) => {
       return hideDefaultBanner.mount(signal);
     },
   });
+
+  app.contentScripts.register(navBadgeRedContentScript);
+  registerReviewsApp(app);
 });
