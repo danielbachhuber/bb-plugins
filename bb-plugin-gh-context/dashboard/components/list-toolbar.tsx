@@ -5,10 +5,10 @@
 import type { ReactNode } from "react";
 
 import type { OpenFacets, OpenQuery } from "@/dashboard/contract";
-import { Button } from "@/dashboard/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/dashboard/components/ui/dropdown-menu";
-import { Icon } from "@/dashboard/components/ui/icon";
-import { cn } from "@/dashboard/lib/utils";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 
 type Kind = "issue" | "pull";
 type Sort = OpenQuery["sort"];

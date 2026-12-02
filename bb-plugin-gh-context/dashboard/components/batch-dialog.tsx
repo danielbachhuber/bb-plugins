@@ -7,11 +7,11 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useBbNavigate, type NewThreadRequest } from "@get-bb/plugin-sdk/app";
 import { StartThreadError, StartThreadForm } from "@danielbachhuber/bb-plugin-component-library/start-thread";
 
-import { Button } from "@/dashboard/components/ui/button";
-import { Checkbox } from "@/dashboard/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/dashboard/components/ui/dialog";
-import { Icon } from "@/dashboard/components/ui/icon";
-import { cn } from "@/dashboard/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 
 import { batchPrompt } from "./thread-seed";
 

@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 
 import { PersonFinder, type FinderEntry } from "./person-finder";
-import { Icon } from "./ui/icon";
+import { Icon } from "@/components/ui/icon";
 
 export function PageHeader({
   repository,

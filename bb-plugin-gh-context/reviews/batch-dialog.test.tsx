@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { installTestPluginRuntime } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { BatchPicker, type BatchStart } from "./batch-dialog.js";
 import type { Row } from "./list-view.js";
+
+beforeAll(installTestPluginRuntime);
 
 afterEach(cleanup);
 

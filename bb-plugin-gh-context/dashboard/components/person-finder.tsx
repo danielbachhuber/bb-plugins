@@ -2,7 +2,7 @@
 // Display only: the logins and team slugs come with the page's data.
 import { useId, useMemo, useState, type KeyboardEvent } from "react";
 
-import { Icon } from "./ui/icon";
+import { Icon } from "@/components/ui/icon";
 
 /** As many as fit under the box without scrolling. */
 const SHOWN = 8;
