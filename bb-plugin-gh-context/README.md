@@ -138,7 +138,8 @@ assigned**. Each issue has **Start a thread** and **Copy link**.
 
 Each sync makes one GraphQL call per repository, plus one per hundred issues
 in each milestone that has any, every **Milestones: sync interval** (30
-minutes by default). Milestone Sweep was a separate plugin before this page;
+minutes by default). It covers the Dashboard's repository too, since the
+Dashboard reads its milestones from here. Milestone Sweep was a separate plugin before this page;
 on first start GH Context copies its record of the threads started from issue
 rows, once.
 
@@ -157,7 +158,8 @@ and batch into one thread with a subthread each.
 Everything on the page reads a local mirror, so opening it or changing the
 period makes no GitHub request. The mirror syncs when the page opens and is
 more than 30 minutes old, and on **Refresh**, with GraphQL calls that page
-through what changed since the last sync, 50 at a time. A first sync
+through what changed since the last sync, 50 at a time. Its milestones come
+from the Milestones page's sync rather than a call of its own. A first sync
 backfills two years. Contributor Dashboard was a separate plugin before this
 page; on first start GH Context copies its whole mirror and sync progress,
 once, so it only catches up.
@@ -324,11 +326,18 @@ has not mounted, or has failed, keeps bb's.
 | Reviews: permission mode for spawned threads | `full` | `full` lets the thread read the pull request from GitHub |
 | Reviews: provider for spawned threads | `claude-code` | The review prompt uses a Claude Code skill |
 
-## Thread links
+## Shared records
 
-Each page reads and writes `thread_links` directly, recording its links
-under the id of the plugin it used to be (`spawned:pr-sweep`,
-`adopted:issue-sweep`, `spawned:review-sweep`), so threads started before
+A note or a seen comment count belongs to the issue or pull request, not the
+page, so a pull request on both the Reviews and Pull requests pages shows the
+same note on each (`item_notes`, `item_seen`). Notes and holds stay until you
+clear them.
+
+Every page records the threads started from its rows in `thread_links`, the
+table the banner reads, so a thread started from any page shows its item in
+the banner. Each page records its links under the id of the plugin it used
+to be (`spawned:pr-sweep`, `adopted:issue-sweep`,
+`spawned:contributor-dashboard`), so threads started before
 the page moved here still count. Each link records why it exists (`prompt`,
 `opening-line`, `via-pr`, `spawned:<id>`, `adopted:<id>`), so a page can ask
 for the threads it started without depending on how a prompt happened to
@@ -347,9 +356,10 @@ display-only.
 | --- | --- |
 | `context/rules.ts` | The three linking rules, as pure functions over prompt text and pull request data |
 | `migrations.ts` | Every table, for the banner and each page, in one append-only list |
-| `legacy-import.ts` | Copies a retired sweep plugin's notes and seen counts in, once |
+| `legacy-import.ts` | Copies a retired plugin's notes, seen counts, and thread records in, once |
 | `context/store.ts` | `thread_links` and `prompt_scan` |
-| `context/page-links.ts` | One page's view of `thread_links`: its own threads per item, and linking and releasing them |
+| `context/page-links.ts` | One page's view of `thread_links`: its own threads per item, linking them, and releasing them once archived |
+| `context/item-state.ts` | The notes and seen counts every page shares |
 | `context/gh.ts` | The only place `gh` runs, with its cache |
 | `context/checks.ts` | Counts a pull request's checks from `gh`'s rollup the way bb does, and lists them for the checks menu |
 | `context/contract.ts` | The banner's RPC contract, including Harvest's relayed methods |

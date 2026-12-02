@@ -1,9 +1,9 @@
 # sweep-ui
 
-The list that Issue Sweep, PR Sweep, and Review Sweep draw each tab with. It
-takes plain props and holds no data of its own: each plugin decides which run
-and tier every row is in, stores its own notes and seen comment counts, and
-passes the results in.
+The list that GH Context's Issues, Pull requests, and Reviews pages draw each
+tab with. It takes plain props and holds no data of its own: each page decides
+which run and tier every row is in, reads its notes and seen comment counts,
+and passes the results in.
 
 A tab is one bordered list. Now rows are open, with their note and a line of
 actions. Next rows are closed to their title and number line. Later rows are
@@ -46,7 +46,7 @@ action buttons it passes for a full row. What a line opens (the Start thread
 box, the thread line, the note, the comments drawer) draws under it. A stack
 with one item in the list stays an ordinary row.
 
-PR Sweep and Review Sweep both draw pull requests, and take what they draw for
+The Pull requests and Reviews pages both draw pull requests, and take what they draw for
 one from `sweep-ui/pull-request`, so a pull request looks the same on both
 tabs. Each passes `ReviewerStack` a `Tooltip`, a small wrapper around its own
 tooltip component, because a tooltip's portal belongs to the plugin and this
@@ -103,11 +103,11 @@ plugin: `sync.sh` and `setup.sh` look for `bb.name`.
 | `busyKeys` | Keys of rows to dim while a request for them runs |
 | `renderBody` | Optional. `(item, open, line)` draws the row's body in place of its number line. `line` is true on a one-line Later row, where it is drawn inline in place of the first fact |
 | `renderTrack` | Optional. `(item, line)` draws the right-hand column in place of the stage track. Returning null leaves the column out, so the row takes the full width |
-| `collapsible` | Optional, default true. False keeps every row open, whatever its tier, with no chevron and no column for one. `"later"` keeps Now and Next rows open that way and draws Later rows as one closed line each, with a chevron to open them; PR Sweep uses it for its waiting rows |
+| `collapsible` | Optional, default true. False keeps every row open, whatever its tier, with no chevron and no column for one. `"later"` keeps Now and Next rows open that way and draws Later rows as one closed line each, with a chevron to open them; the Pull requests page uses it for its waiting rows |
 | `renderTrailing` | Optional. `(item)` draws at the right end of an open row's action line, after the note button. The sweeps put the Harvest timer there |
-| `renderStartThread` | Optional. `(item)` draws under the row's action line, above its thread line. PR Sweep and Review Sweep return component-library's `StartThreadInline` for the row whose Start thread button opened it, and null for the rest |
-| `renderComments` | Optional. `(item)` draws the drawer the comment count opens under the action line, and turns the count into a toggle. Drawn only while open, so a drawer that loads its comments loads them on the click. Issue Sweep, PR Sweep, and Review Sweep pass a `FeedbackDrawer` |
-| `summaryAction` | Optional. Drawn on the summary squares' line, at its right end. Review Sweep puts its Batch button there |
+| `renderStartThread` | Optional. `(item)` draws under the row's action line, above its thread line. The Pull requests and Reviews pages return component-library's `StartThreadInline` for the row whose Start thread button opened it, and null for the rest |
+| `renderComments` | Optional. `(item)` draws the drawer the comment count opens under the action line, and turns the count into a toggle. Drawn only while open, so a drawer that loads its comments loads them on the click. The Issues, Pull requests, and Reviews pages pass a `FeedbackDrawer` |
+| `summaryAction` | Optional. Drawn on the summary squares' line, at its right end. The Reviews page puts its Batch button there |
 
 ## Working on it
 

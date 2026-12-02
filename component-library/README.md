@@ -111,7 +111,7 @@ route's `headerContent` slot. Each plugin keeps a small `SyncHeader` in its
 `app.tsx` that subscribes to its own listing, calls its own refresh RPC,
 shows a failure with `toast.error`, and passes the result in. That wiring
 stays in the plugin because the RPC and realtime channel differ per plugin.
-Now, PR Sweep, Issue Sweep, Review Sweep, and Contributor Dashboard use it.
+Now and GH Context's pages use it.
 
 **What it draws.** A small muted label, then an outline Refresh button:
 
@@ -140,7 +140,7 @@ points, stacks each bar by service with a legend of the hour's totals, and
 keeps GitHub's points beside GitHub's calls. Without `usage`, the label stays
 plain text. The shape is what `createSyncUsage` in `gh-shared` reports,
 repeated here as `SyncUsage` because this package cannot depend on gh-shared.
-PR Sweep, Issue Sweep, Review Sweep, and Now pass it.
+GH Context's Pull requests, Issues, and Reviews pages, and Now, pass it.
 
 **Props.** `syncedAt` is the last sync's time in milliseconds, or null.
 `busy` disables the button. `onRefresh` starts a refresh. `usage` is the past
@@ -231,7 +231,7 @@ bb marks the badge with `data-nav-badge-tone` but not with the page it
 belongs to, so every red and amber badge in bb's navigation changes, bb's own
 included.
 
-Now, PR Sweep, and Review Sweep use it.
+Now and GH Context's Pull requests and Reviews pages use it.
 
 **Don't** draw a bare number in a `<span>`, which drifts out of line with
 the rows around it, or count rows the page would not show.
@@ -272,7 +272,7 @@ a group of `aria-pressed` buttons.
 after the label, and an optional `title` for a tooltip that says what the
 option holds. `label` names the whole group for assistive technology.
 
-Now, Tokenomics, and Contributor Dashboard use it.
+Now, Tokenomics, and GH Context's Dashboard page use it.
 
 **Don't** use it for more than about five options, or for options whose
 labels need more than a word or two. A select fits those better.
@@ -318,7 +318,7 @@ without adding a day to it, and the button still names the last day someone
 actually chose. `dayRangeLabel` is exported for a caller that wants the same
 wording elsewhere.
 
-Contributor Dashboard uses it, beside the presets rather than instead of them.
+GH Context's Dashboard page uses it, beside the presets rather than instead of them.
 
 **Don't** use it as the only way to choose a span. Picking two dates is slower
 than pressing a button, so offer the spans people ask for most as presets and
@@ -360,7 +360,7 @@ exports `parseDay`, `describeDay` ("Tomorrow", "Friday", "Oct 24"),
 `localDay`, `addDaysTo`, and `nextMonday`, with no React, so a server or a
 CLI can read a typed day the same way. `day-menu` re-exports them.
 
-Now's Postpone and Review Sweep's Snooze use it.
+Now's Postpone and the Reviews page's Snooze in GH Context use it.
 
 ## Top bar
 
@@ -510,7 +510,7 @@ thread that already exists, from a row's Open thread, still navigates.
 `components/ui/dialog.tsx`, since `@/` means the plugin's directory, so the
 plugin passes its own in to `StartThreadDialog` as `dialog`.
 
-The three sweeps, Now, and Contributor Dashboard open it under the row.
+GH Context's pages and Now open it under the row.
 Impromptu UI and Plugin Shelf use the dialog. New issue, Presentations, and Weekly Review use only the
 toast.
 
@@ -519,8 +519,8 @@ Editing it could only break the link between the thread and its row.
 
 ## Thread status
 
-How a row looks once its item has a thread, the same in Now, the three
-sweeps, and Contributor Dashboard: an orange left edge, **Open thread** first
+How a row looks once its item has a thread, the same in Now and GH
+Context's pages: an orange left edge, **Open thread** first
 in the action line where **Start thread** was, and a line under the actions,
 set off by an orange rule, saying what the thread is doing and its title.
 
@@ -566,7 +566,7 @@ loading screen.
 ```tsx
 import { useLastValue } from "@danielbachhuber/bb-plugin-component-library/last-value";
 
-const [listing, setListing] = useLastValue<Listing>("bb-plugin-pr-sweep:listing");
+const [listing, setListing] = useLastValue<Listing>("bb-plugin-gh-context:pull-requests");
 
 useEffect(() => {
   void rpc.call("listRows", null).then(setListing);
@@ -601,9 +601,9 @@ import { StackMenu } from "@danielbachhuber/bb-plugin-component-library/stack-me
 `stack` is `{ number, position, size, entries }`, the shape `fetchStacks` in
 `gh-shared` returns: `position` counts from 1 at the base branch, `size` and
 `entries` include merged pull requests, and `entries` run bottom first. Pass
-`className` to fit the trigger to the caller's own segment style. GitHub
-Context draws it in its banner, and PR Sweep and Review Sweep after each row's
-number. The menu needs `@radix-ui/react-dropdown-menu`,
+`className` to fit the trigger to the caller's own segment style. GH Context
+draws it in its banner, and its Pull requests and Reviews pages after each
+row's number. The menu needs `@radix-ui/react-dropdown-menu`,
 which bb provides at runtime.
 
 ## Checks menu
@@ -629,9 +629,9 @@ completedAt? }`, where `outcome` is `fail`, `cancelled`, `pending`, `pass`, or
 `formatDuration(seconds)` give the same text outside the menu, and the `now` prop sets
 the clock a running check counts to, for a story. `label` is the trigger's
 accessible name and hover text. With an empty list it draws `children` alone,
-not as a button. `sweep-ui`'s `ChecksBadge` draws it for PR Sweep and Review
-Sweep when given a `list`, and GitHub
-Context around the checks mark in its banner. The menu
+not as a button. `sweep-ui`'s `ChecksBadge` draws it for GH Context's Pull requests
+and Reviews pages when given a `list`, and the
+banner around its checks mark. The menu
 needs `@radix-ui/react-dropdown-menu`, which bb provides at runtime.
 
 ## Viewed ring
@@ -681,7 +681,7 @@ The page provides two contexts once rather than passing them down each row:
 `StartThreadContext`, which maps a row's number to Start thread's
 `useStartThreadBox` (`boxFor`, `isStarting`, `startedThread`). A row with a
 thread gets Thread status's orange edge and the line saying what it is doing.
-Contributor Dashboard and Milestone Sweep both use it.
+GH Context's Dashboard and Milestones pages both use it.
 
 ## Milestones
 
@@ -697,9 +697,9 @@ import {
 `MilestonesTable` draws one row per open milestone, and a row click opens it.
 `MilestoneHistoryChart` and `StandingStrip` go on one milestone's page, and
 `STANDINGS` names and colours the groups its open issues are listed under.
-Each plugin works out a `MilestoneSummary` and `MilestoneHistory` from its own
-data and passes them in; nothing here reads GitHub. Contributor Dashboard and
-Milestone Sweep both use it.
+Its caller works out a `MilestoneSummary` and `MilestoneHistory` and passes
+them in; nothing here reads GitHub. GH Context's Dashboard and Milestones pages
+both use it.
 
 To stack several tables on one page, pass `legend={false}` and draw one
 `MilestonesLegend` above them, and pass `fixedColumns` so their columns line

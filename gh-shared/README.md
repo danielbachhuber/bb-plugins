@@ -1,33 +1,21 @@
 # @danielb/gh-shared
 
-The code the GitHub plugins genuinely share. Consumed as a local `file:`
-dependency, so each plugin stays a separate plugin with its own identity,
-settings, database and panel header icon.
+The GitHub code that GH Context, Diff Comment, and Diff Viewed share.
+Consumed as a local `file:` dependency.
 
 ## What is in here, and why only this
 
-The four plugins were merged into one and then split apart again. Measuring
-the overlap afterwards showed how little of it was real. Between `pr-sweep`
-and `review-sweep`:
-
-| File | Differing lines |
-| --- | --- |
-| `spawn-target.ts` | 0 |
-| `store.ts` | 109 |
-| `gh.ts` | 170 |
-| `classify.ts` | 247 |
-
-So this package holds the parts that were byte-identical across every plugin,
-and nothing else:
+GH Context's pages look alike and encode different rules, so this package
+holds only the parts that are the same everywhere, and nothing else:
 
 - **`gh`** — `createGhRunner`, `GhUnavailableError`, `REPO_SLUG_PATTERN`,
   `readGitRemoteUrls`. The one place any plugin spawns a process, and the slug
-  validation that keeps a repository name from reaching a shell. Each plugin keeps its own fetching:
-  pull requests fan out per repository, reviews run one GraphQL search, issues
-  run a different one.
+  validation that keeps a repository name from reaching a shell. Each GH
+  Context page keeps its own fetching: pull requests fan out per repository,
+  reviews run one GraphQL search, issues run a different one.
 - **`stacks`**, served from the `gh` path — `fetchStacks`, one GraphQL call
   reading every open pull request in the swept repositories with its place in
-  its stack on GitHub, and the pure `parseStacks` that reads the answer. PR Sweep and Review Sweep both draw the result as a
+  its stack on GitHub, and the pure `parseStacks` that reads the answer. GH Context's Pull requests and Reviews pages both draw the result as a
   chip. It is re-exported from `gh` rather than given a subpath of its own
   because bb caches a package's exports map for as long as its server runs.
 - **`usage`**, served from the `gh` path — `createSyncUsage`, which runs a
@@ -42,27 +30,27 @@ and nothing else:
   fork-and-upstream checkout and so never matches the repository the pull
   requests are against. bb's
   project list is per-installation, so "has a project here" is what separates
-  the computer a repository is checked out on from every other one. Each plugin
-  applies the filter where its own fetching allows: pr-sweep and issue-sweep
-  before the per-repository fan-out, review-sweep to the rows of its single
+  the computer a repository is checked out on from every other one. Each GH Context
+  page applies the filter where its own fetching allows: Pull requests and
+  Issues before the per-repository fan-out, Reviews to the rows of its single
   search.
 - **`git`**, served from the `projects` path — what a thread started for a
   pull request needs from the checkout first: `fetchPullRequest` fetches its
   base branch and head from the remote for its repository and returns
   `<remote>/<base>` as the thread's merge base, `updateLocalBranch` moves a
   stale local branch to the head when that loses no commits, and
-  `withWorktreeBase` points a new default worktree at the base. PR Sweep and
-  Review Sweep use them so a thread's diff matches the pull request's.
+  `withWorktreeBase` points a new default worktree at the base. GH Context's
+  Pull requests and Reviews pages use them so a thread's diff matches the pull request's.
 - **`bots`** and **`feedback`**, both served from the `gh` path for the same
   reason as `stacks`. `isBotLogin` matches the logins whose comments are not a
   question waiting on anyone. `fetchFeedback` reads what people left on one
   pull request in one GraphQL call: reviews, inline threads, and general
   comments, in reading order, bots left out, each body the Markdown it was
-  written in. PR Sweep leaves your own out too,
-  since on your own pull request they are not feedback for you; Review Sweep
-  passes `includeViewer`, since on one you are reviewing they are half the
-  conversation. Both draw the result with `sweep-ui/feedback`, and Issue Sweep
-  draws an issue's comments with it too, read with `feedbackPerson` and
+  written in. The Pull requests page leaves your own out
+  too, since on your own pull request they are not feedback for you; the
+  Reviews page passes `includeViewer`, since on one you are reviewing they are
+  half the conversation. Both draw the result with `sweep-ui/feedback`, and the
+  Issues page draws an issue's comments with it too, read with `feedbackPerson` and
   `commentMarkdown` from the same file.
 
 - **`checks`**, served from the `gh` path for the same reason as `stacks`.
@@ -74,8 +62,8 @@ and nothing else:
   passed would count as cancelled. A check is its workflow and name together,
   and a cancelled check is also left out when a newer run of its workflow ran
   on the same commit, since a matrix job cancelled before it expanded has no
-  successor of the same name. PR Sweep, Review Sweep, and GitHub Context
-  all count from these, and draw the entries with the component library's
+  successor of the same name. GH Context's banner and its Pull requests and
+  Reviews pages all count from these, and draw the entries with the component library's
   Checks menu.
 
 Deliberately **not** here: the classifiers, the row types, or the stores. They
@@ -92,9 +80,8 @@ The code is bundled into each plugin at build time, not resolved at runtime.
 So a change here reaches a plugin only when that plugin is rebuilt:
 
 ```sh
-cd ~/.dotfiles/bb/plugins
-for p in bb-plugin-pr-sweep bb-plugin-review-sweep bb-plugin-issue-sweep; do
-  (cd $p && npm install && bb plugin build . && bb plugin reload ${p#bb-plugin-})
+for p in bb-plugin-gh-context bb-plugin-diff-comment bb-plugin-diff-viewed; do
+  (cd $p && node ../scripts/link-workspace-deps.mjs && bb plugin build . && bb plugin reload ${p#bb-plugin-})
 done
 ```
 
