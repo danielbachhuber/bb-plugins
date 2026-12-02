@@ -5,6 +5,11 @@ import { loadedRepoSlugs, matchProjectForRepo, parseRepositorySlugs, toProjectCa
 import { rpcContract } from "./contract.js";
 import { fetchMilestones, RepositoryNotFoundError } from "./github.js";
 import { createStore, type RepositoryState } from "./store.js";
+import { createPageLinks, releaseWhenArchived } from "../context/page-links.js";
+import type { Store } from "../context/store.js";
+
+/** The id the Milestones page's thread links are recorded under, Milestone Sweep's own. */
+const MILESTONES_LINK_ID = "milestone-sweep";
 import { byDue, detail, periodWords, summarize, weekBuckets } from "./summary.js";
 
 export { rpcContract };
@@ -16,6 +21,8 @@ const REALTIME_CHANNEL = MILESTONES_REALTIME_CHANNEL;
 /** What the milestones page shares with the rest of gh-context. */
 export interface MilestonesShared {
   db: unknown;
+  contextStore: Store;
+  contextChanged: (threadId: string) => void;
   /** gh-context's own gh path setting. */
   ghPath: () => Promise<string>;
 }
@@ -69,34 +76,10 @@ export function registerMilestones(bb: BbPluginApi, shared: MilestonesShared) {
   const syncUsage = createSyncUsage();
   const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-  // A row whose thread has been archived or deleted offers to start a new one
-  // rather than opening a thread that is gone.
-  for (const event of ["thread.archived", "thread.deleted"] as const) {
-    bb.events.on(event, ({ thread }) => {
-      if (store.releaseThread(thread.id) > 0) bb.realtime.publish(REALTIME_CHANNEL, { releasedAt: Date.now() });
-    });
-  }
-
-  // The events fire only while this plugin runs, so a thread archived while
-  // bb was stopped is caught here, against the threads bb still has.
-  void (async () => {
-    try {
-      const live = new Set<string>();
-      const pageSize = 100;
-      for (let offset = 0; ; offset += pageSize) {
-        const page = await bb.sdk.threads.list({ archived: false, includeHidden: true, limit: pageSize, offset });
-        for (const thread of page) live.add(thread.id);
-        if (page.length < pageSize) break;
-      }
-      const released = store.releaseThreadsExcept(live);
-      if (released > 0) {
-        bb.log.info(`released ${released} links to archived or deleted threads`);
-        bb.realtime.publish(REALTIME_CHANNEL, { releasedAt: Date.now() });
-      }
-    } catch (error) {
-      bb.log.warn(`could not check thread links: ${messageOf(error)}`);
-    }
-  })();
+  // The threads started from an issue's row, in gh-context's thread_links
+  // under the retired plugin's id, so the banner shows them too.
+  const links = createPageLinks(shared.contextStore, shared.contextChanged, MILESTONES_LINK_ID, "issue");
+  releaseWhenArchived(bb, links, () => bb.realtime.publish(REALTIME_CHANNEL, { releasedAt: Date.now() }));
 
   /**
    * Every repository a bb project here has as a remote, plus the extra ones,
@@ -206,8 +189,10 @@ export function registerMilestones(bb: BbPluginApi, shared: MilestonesShared) {
         };
       }
       const { open, closed, history } = detail(found, now);
-      const threads = store.threadsFor(found.repo);
-      const withThread = <T extends { number: number }>(issue: T) => ({ ...issue, threadId: threads.get(issue.number) ?? null });
+      const withThread = <T extends { number: number }>(issue: T) => ({
+        ...issue,
+        threadId: links.threadFor(found.repo, issue.number),
+      });
       return {
         periodLabel: label,
         periodStart,
@@ -235,7 +220,7 @@ export function registerMilestones(bb: BbPluginApi, shared: MilestonesShared) {
         ...(request as unknown as Parameters<typeof bb.sdk.threads.spawn>[0]),
         title,
       });
-      store.linkThread(repo, number, thread.id);
+      links.link(repo, number, thread.id, "spawned");
       bb.log.info(`started ${thread.id} for issue #${number} in ${repo}`);
       bb.realtime.publish(REALTIME_CHANNEL, { threadId: thread.id });
       return { threadId: thread.id };

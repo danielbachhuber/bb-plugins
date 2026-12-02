@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
-import { describe, expect, it } from "vitest";
-import { createPageLinks, ownThreadIds, unclaimedPromptThreadIds } from "./page-links.js";
+import { describe, expect, it, vi } from "vitest";
+import { createPageLinks, ownThreadIds, releaseWhenArchived, unclaimedPromptThreadIds } from "./page-links.js";
 import { MIGRATIONS, createStore, type DatabaseLike } from "./store.js";
 
 const entry = {
@@ -62,5 +62,55 @@ describe("createPageLinks", () => {
     store.link({ threadId: "thr_x", repo: "acme/widgets", kind: "pull", number: 42, source: "spawned:review-sweep", createdAt: 0 });
     expect(await links.threadFor("acme/widgets", 42)).toBeNull();
     expect(await links.entries([])).toEqual([]);
+  });
+});
+
+describe("release and threadIds", () => {
+  it("counts what it removed, across kinds, and lists the page's threads", () => {
+    const { store, links } = pageLinks("contributor-dashboard");
+    links.link("acme/widgets", 1, "thr_a", "spawned");
+    store.link({ threadId: "thr_b", repo: "acme/widgets", kind: "issue", number: 2, source: "spawned:contributor-dashboard", createdAt: 0 });
+    store.link({ threadId: "thr_c", repo: "acme/widgets", kind: "pull", number: 3, source: "spawned:pr-sweep", createdAt: 0 });
+    expect(links.threadIds().sort()).toEqual(["thr_a", "thr_b"]);
+    expect(links.release("thr_b")).toBe(1);
+    expect(links.release("thr_gone")).toBe(0);
+    expect(links.threadIds()).toEqual(["thr_a"]);
+  });
+});
+
+describe("releaseWhenArchived", () => {
+  function host(liveIds: string[]) {
+    const handlers = new Map<string, (event: { thread: { id: string } }) => void>();
+    const bb = {
+      events: { on: (name: string, handler: (event: { thread: { id: string } }) => void) => handlers.set(name, handler) },
+      log: { info: vi.fn(), warn: vi.fn() },
+      sdk: { threads: { list: vi.fn(async () => liveIds.map((id) => ({ id }))) } },
+    };
+    return { bb, handlers };
+  }
+
+  it("releases the page's threads bb no longer has, once at start", async () => {
+    const { links } = pageLinks("milestone-sweep");
+    links.link("acme/widgets", 1, "thr_live", "spawned");
+    links.link("acme/widgets", 2, "thr_archived", "spawned");
+    const { bb } = host(["thr_live"]);
+    const released = vi.fn();
+    releaseWhenArchived(bb as never, links, released);
+    await vi.waitFor(() => expect(released).toHaveBeenCalledTimes(1));
+    expect(links.threadIds()).toEqual(["thr_live"]);
+  });
+
+  it("releases a thread when it is archived, and says so only when it was the page's", async () => {
+    const { links } = pageLinks("milestone-sweep");
+    links.link("acme/widgets", 1, "thr_a", "spawned");
+    const { bb, handlers } = host(["thr_a"]);
+    const released = vi.fn();
+    releaseWhenArchived(bb as never, links, released);
+    await vi.waitFor(() => expect(bb.sdk.threads.list).toHaveBeenCalled());
+    handlers.get("thread.archived")!({ thread: { id: "thr_other" } });
+    expect(released).not.toHaveBeenCalled();
+    handlers.get("thread.archived")!({ thread: { id: "thr_a" } });
+    expect(released).toHaveBeenCalledTimes(1);
+    expect(links.threadFor("acme/widgets", 1)).toBeNull();
   });
 });

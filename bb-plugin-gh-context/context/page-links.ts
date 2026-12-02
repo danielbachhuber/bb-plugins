@@ -1,3 +1,4 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ItemKind, ItemThreads, Store } from "./store.js";
 
 /**
@@ -51,14 +52,19 @@ export function unclaimedPromptThreadIds(entry: ItemThreads, pageId: string): st
 
 export interface PageLinks {
   /** Each item's entry, in the order asked. */
-  entries(items: readonly { repo: string; number: number }[]): Promise<ItemThreads[]>;
+  entries(items: readonly { repo: string; number: number }[]): ItemThreads[];
   /** The page's threads per item, newest first, keyed `repo#number` as given. */
-  threadMap(items: readonly { repo: string; number: number }[]): Promise<Map<string, string[]>>;
+  threadMap(items: readonly { repo: string; number: number }[]): Map<string, string[]>;
   /** The newest of the page's threads on the item, the one its row acts on. */
-  threadFor(repo: string, number: number): Promise<string | null>;
-  link(repo: string, number: number, threadId: string, how: "spawned" | "adopted"): Promise<void>;
-  /** Drops the page's claim on a thread, leaving the banner's own links alone. */
-  release(threadId: string): Promise<void>;
+  threadFor(repo: string, number: number): string | null;
+  link(repo: string, number: number, threadId: string, how: "spawned" | "adopted"): void;
+  /**
+   * Drops the page's claim on a thread, leaving the banner's own links alone.
+   * Returns how many links it removed.
+   */
+  release(threadId: string): number;
+  /** Every thread the page has claimed, of any kind. */
+  threadIds(): string[];
 }
 
 /**
@@ -72,15 +78,15 @@ export function createPageLinks(
   kind: ItemKind,
   now: () => number = Date.now,
 ): PageLinks {
-  async function entries(items: readonly { repo: string; number: number }[]) {
+  function entries(items: readonly { repo: string; number: number }[]): ItemThreads[] {
     if (items.length === 0) return [];
     return store.threadsForItems(items.map((item) => ({ repo: item.repo, kind, number: item.number })));
   }
 
   return {
     entries,
-    async threadMap(items) {
-      const found = await entries(items);
+    threadMap(items) {
+      const found = entries(items);
       const map = new Map<string, string[]>();
       items.forEach((item, index) => {
         const entry = found[index];
@@ -88,19 +94,70 @@ export function createPageLinks(
       });
       return map;
     },
-    async threadFor(repo, number) {
-      const [entry] = await entries([{ repo, number }]);
+    threadFor(repo, number) {
+      const [entry] = entries([{ repo, number }]);
       return entry ? (ownThreadIds(entry, pageId)[0] ?? null) : null;
     },
-    async link(repo, number, threadId, how) {
+    link(repo, number, threadId, how) {
       const source = how === "spawned" ? spawnedSource(pageId) : adoptedSource(pageId);
       store.link({ threadId, repo, kind, number, source, createdAt: now() });
       changed(threadId);
     },
-    async release(threadId) {
-      store.unlink(threadId, spawnedSource(pageId));
-      store.unlink(threadId, adoptedSource(pageId));
-      changed(threadId);
+    release(threadId) {
+      const removed =
+        store.unlink(threadId, spawnedSource(pageId)) + store.unlink(threadId, adoptedSource(pageId));
+      if (removed > 0) changed(threadId);
+      return removed;
+    },
+    threadIds() {
+      return store.threadIdsWithSource([spawnedSource(pageId), adoptedSource(pageId)]);
     },
   };
+}
+
+type ArchiveHost = Pick<BbPluginApi, "events" | "log"> & {
+  sdk: { threads: Pick<BbPluginApi["sdk"]["threads"], "list"> };
+};
+
+/**
+ * Releases a page's threads once they are archived or deleted, so a row
+ * offers to start a new thread rather than opening one that is gone.
+ *
+ * The events fire only while the plugin runs, so it also checks once at
+ * start against the threads bb still has unarchived, and releases the rest.
+ * That check lists every unarchived thread, 100 a page. A failed listing
+ * releases nothing.
+ */
+export function releaseWhenArchived(
+  bb: ArchiveHost,
+  links: PageLinks,
+  onReleased: () => void,
+): void {
+  for (const event of ["thread.archived", "thread.deleted"] as const) {
+    bb.events.on(event, ({ thread }) => {
+      if (links.release(thread.id) > 0) onReleased();
+    });
+  }
+
+  void (async () => {
+    try {
+      const live = new Set<string>();
+      const pageSize = 100;
+      for (let offset = 0; ; offset += pageSize) {
+        const page = await bb.sdk.threads.list({ archived: false, includeHidden: true, limit: pageSize, offset });
+        for (const thread of page) live.add(thread.id);
+        if (page.length < pageSize) break;
+      }
+      let released = 0;
+      for (const threadId of links.threadIds()) {
+        if (!live.has(threadId)) released += links.release(threadId);
+      }
+      if (released > 0) {
+        bb.log.info(`released ${released} links to archived or deleted threads`);
+        onReleased();
+      }
+    } catch (error) {
+      bb.log.warn(`could not check thread links: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  })();
 }

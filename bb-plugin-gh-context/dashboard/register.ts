@@ -24,6 +24,11 @@ import { subthreadRequest } from "./components/thread-seed.js";
 import { AUTHORED_PAGE_SIZE, PAGE_SIZE, pageOf } from "./paging.js";
 import { bucketsFor } from "./period.js";
 import { createStore, type ThreadKind } from "./mirror/store.js";
+import { createPageLinks, releaseWhenArchived } from "../context/page-links.js";
+import type { Store } from "../context/store.js";
+
+/** The id the Dashboard's thread links are recorded under, Contributor Dashboard's own. */
+const DASHBOARD_LINK_ID = "contributor-dashboard";
 import { isWho, loginsOf, type Who } from "./review/who.js";
 import type { Subject } from "./contract.js";
 import type { PullRequestWithActivity } from "./mirror/github.js";
@@ -43,6 +48,8 @@ function messageOf(error: unknown): string {
 /** What the dashboard shares with the rest of gh-context. */
 export interface DashboardShared {
   db: unknown;
+  contextStore: Store;
+  contextChanged: (threadId: string) => void;
   /** gh-context's own gh path setting. */
   ghPath: () => Promise<string>;
 }
@@ -77,34 +84,14 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
   const aborter = new AbortController();
   bb.onDispose(() => aborter.abort());
 
-  // A row whose thread has been archived or deleted offers to start a new one
-  // rather than opening a thread that is gone.
-  for (const event of ["thread.archived", "thread.deleted"] as const) {
-    bb.events.on(event, ({ thread }) => {
-      if (store.releaseThread(thread.id) > 0) bb.realtime.publish(DASHBOARD_CHANNEL, { releasedAt: Date.now() });
-    });
-  }
-
-  // The events fire only while this plugin runs, so a thread archived while
-  // bb was stopped is caught here, against the threads bb still has.
-  void (async () => {
-    try {
-      const live = new Set<string>();
-      const pageSize = 100;
-      for (let offset = 0; ; offset += pageSize) {
-        const page = await bb.sdk.threads.list({ archived: false, includeHidden: true, limit: pageSize, offset });
-        for (const thread of page) live.add(thread.id);
-        if (page.length < pageSize) break;
-      }
-      const released = store.releaseThreadsExcept(live);
-      if (released > 0) {
-        bb.log.info(`released ${released} links to archived or deleted threads`);
-        bb.realtime.publish(DASHBOARD_CHANNEL, { releasedAt: Date.now() });
-      }
-    } catch (cause) {
-      bb.log.warn(`could not check thread links: ${cause instanceof Error ? cause.message : String(cause)}`);
-    }
-  })();
+  // The threads started from a row, in gh-context's thread_links under the
+  // retired plugin's id, so the banner shows them too.
+  const links = {
+    issue: createPageLinks(shared.contextStore, shared.contextChanged, DASHBOARD_LINK_ID, "issue"),
+    pull: createPageLinks(shared.contextStore, shared.contextChanged, DASHBOARD_LINK_ID, "pull"),
+  };
+  // Releasing is by thread, across both kinds, so one watcher covers both.
+  releaseWhenArchived(bb, links.pull, () => bb.realtime.publish(DASHBOARD_CHANNEL, { releasedAt: Date.now() }));
 
   let running: Promise<void> | null = null;
   let lastError: string | null = null;
@@ -157,8 +144,8 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
 
   /** Adds the thread each row started, which is null for most of them. */
   function withThreads<T extends { number: number }>(rows: readonly T[], kind: ThreadKind): Array<T & { threadId: string | null }> {
-    const threads = store.threadsFor(repository, kind);
-    return rows.map((row) => ({ ...row, threadId: threads.get(row.number) ?? null }));
+    const threads = links[kind].threadMap(rows.map((row) => ({ repo: repository, number: row.number })));
+    return rows.map((row) => ({ ...row, threadId: threads.get(`${repository}#${row.number}`)?.[0] ?? null }));
   }
 
   /** Adds who each Code review row is still waiting on: its teams, and anyone named who has not reviewed. */
@@ -406,7 +393,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
         ...(request as unknown as Parameters<typeof bb.sdk.threads.spawn>[0]),
         title,
       });
-      store.linkThread(repository, kind, number, thread.id);
+      links[kind].link(repository, number, thread.id, "spawned");
       bb.log.info(`started ${thread.id} for ${kind} #${number} in ${repository}`);
       bb.realtime.publish(DASHBOARD_CHANNEL, { startedAt: Date.now() });
       return { threadId: thread.id };
@@ -429,7 +416,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
           const thread = await bb.sdk.threads.spawn(
             subthreadRequest(request, kind, row, rows.length, main.id) as unknown as Parameters<typeof bb.sdk.threads.spawn>[0],
           );
-          store.linkThread(repository, kind, row.number, thread.id);
+          links[kind].link(repository, row.number, thread.id, "spawned");
           subthreads.push({ number: row.number, threadId: thread.id });
         } catch (error) {
           bb.log.warn(`could not start a subthread for ${kind} #${row.number}: ${messageOf(error)}`);

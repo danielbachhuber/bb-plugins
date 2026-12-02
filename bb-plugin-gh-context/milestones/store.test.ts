@@ -48,19 +48,4 @@ describe("store", () => {
     store.recordFailure("gh is not authenticated");
     expect(store.readMeta()).toEqual({ syncedAt: 100, lastError: "gh is not authenticated" });
   });
-
-  it("links a thread to an issue whatever the repository's spelling, until the thread goes", () => {
-    const store = open();
-    store.linkThread("acme/Widgets", 1401, "thr_a");
-    store.linkThread("acme/widgets", 1402, "thr_b");
-    store.linkThread("acme/gadgets", 301, "thr_c");
-    expect([...store.threadsFor("ACME/widgets")]).toEqual([
-      [1401, "thr_a"],
-      [1402, "thr_b"],
-    ]);
-    expect(store.releaseThread("thr_a")).toBe(1);
-    expect(store.releaseThreadsExcept(new Set(["thr_b"]))).toBe(1);
-    expect([...store.threadsFor("acme/widgets")]).toEqual([[1402, "thr_b"]]);
-    expect(store.threadsFor("acme/gadgets").size).toBe(0);
-  });
 });

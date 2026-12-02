@@ -77,36 +77,6 @@ export function createStore(db: Database) {
       return row === undefined ? null : (JSON.parse(row.payload) as StoredMilestone);
     },
 
-    /** Remembers the thread started from an issue's row, replacing any before it. */
-    linkThread(repo: string, number: number, threadId: string): void {
-      db.prepare(
-        `INSERT INTO milestone_threads (repo, number, thread_id) VALUES (lower(?), ?, ?)
-         ON CONFLICT(repo, number) DO UPDATE SET thread_id = excluded.thread_id`,
-      ).run(repo, number, threadId);
-    },
-
-    /** The thread each issue's row started, by issue number. */
-    threadsFor(repo: string): Map<number, string> {
-      const rows = db.prepare("SELECT number, thread_id FROM milestone_threads WHERE repo = lower(?)").all(repo) as Array<{
-        number: number;
-        thread_id: string;
-      }>;
-      return new Map(rows.map((row) => [row.number, row.thread_id]));
-    },
-
-    /** Forgets an archived or deleted thread, so its row offers a new one. Returns how many rows it freed. */
-    releaseThread(threadId: string): number {
-      return Number((db.prepare("DELETE FROM milestone_threads WHERE thread_id = ?").run(threadId) as { changes?: number }).changes ?? 0);
-    },
-
-    /** Forgets every thread not in `live`, the threads bb still has unarchived. */
-    releaseThreadsExcept(live: ReadonlySet<string>): number {
-      const rows = db.prepare("SELECT thread_id FROM milestone_threads").all() as Array<{ thread_id: string }>;
-      let released = 0;
-      for (const { thread_id } of rows) if (!live.has(thread_id)) released += this.releaseThread(thread_id);
-      return released;
-    },
-
     readRepositories(): RepositoryState[] {
       return db.prepare("SELECT repo, error FROM milestone_repositories ORDER BY lower(repo)").all() as RepositoryState[];
     },

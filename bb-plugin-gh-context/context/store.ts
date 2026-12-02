@@ -45,7 +45,10 @@ export interface DatabaseLike {
 export interface Store {
   link(link: Link): void;
   /** Every link for the thread, or only those recorded for one reason. */
-  unlink(threadId: string, source?: LinkSource): void;
+  /** Returns how many links it removed. */
+  unlink(threadId: string, source?: LinkSource): number;
+  /** Every thread with a link recorded under one of these sources. */
+  threadIdsWithSource(sources: readonly LinkSource[]): string[];
   /** Rule 3's links follow the pull request, so they are replaced as a set. */
   replaceViaPr(threadId: string, refs: readonly IssueRef[], now: number): void;
   itemsForThread(threadId: string): Link[];
@@ -83,6 +86,7 @@ export function createStore(db: DatabaseLike): Store {
   );
   const deleteSource = db.prepare(`DELETE FROM thread_links WHERE thread_id = ? AND source = ?`);
   const deleteLinks = db.prepare(`DELETE FROM thread_links WHERE thread_id = ?`);
+  const selectBySource = db.prepare(`SELECT DISTINCT thread_id FROM thread_links WHERE source = ?`);
   const deleteScan = db.prepare(`DELETE FROM prompt_scan WHERE thread_id = ?`);
   // Insertion order, so a thread's issues read in the order they were found.
   const selectForThread = db.prepare(
@@ -130,8 +134,17 @@ export function createStore(db: DatabaseLike): Store {
   return {
     link,
     unlink(threadId, source) {
-      if (source === undefined) deleteLinks.run(threadId);
-      else deleteSource.run(threadId, source);
+      const result = (source === undefined ? deleteLinks.run(threadId) : deleteSource.run(threadId, source)) as {
+        changes?: number | bigint;
+      };
+      return Number(result.changes ?? 0);
+    },
+    threadIdsWithSource(sources) {
+      const ids = new Set<string>();
+      for (const source of sources) {
+        for (const row of selectBySource.all(source) as { thread_id: string }[]) ids.add(row.thread_id);
+      }
+      return [...ids];
     },
     replaceViaPr,
     itemsForThread(threadId) {

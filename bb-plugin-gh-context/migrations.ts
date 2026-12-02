@@ -280,4 +280,16 @@ export const MIGRATIONS = [
      data TEXT NOT NULL,
      PRIMARY KEY (repository, number)
    )`,
+  // --- One record of threads ---
+  // The Dashboard and Milestones pages kept their own record of the thread a
+  // row started. Both now use thread_links, under the retired plugin's id,
+  // so the banner shows those threads too.
+  `INSERT OR IGNORE INTO thread_links (thread_id, repo, kind, number, source, created_at)
+     SELECT thread_id, lower(repository), kind, number, 'spawned:contributor-dashboard', started_at
+     FROM dashboard_threads`,
+  `INSERT OR IGNORE INTO thread_links (thread_id, repo, kind, number, source, created_at)
+     SELECT thread_id, lower(repo), 'issue', number, 'spawned:milestone-sweep', 0
+     FROM milestone_threads`,
+  `DROP TABLE IF EXISTS dashboard_threads`,
+  `DROP TABLE IF EXISTS milestone_threads`,
 ];

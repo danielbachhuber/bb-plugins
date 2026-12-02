@@ -15,8 +15,13 @@ export interface LegacyTable {
   from: string;
   /** The table here, already created by a migration. */
   to: string;
-  /** Columns copied, by the same name on both sides. */
+  /** Columns written here, and read by the same name there unless `select` says otherwise. */
   columns: readonly string[];
+  /**
+   * What to read there for each column, in the same order, when a table
+   * changed shape on the way here. Constants in this file only, never input.
+   */
+  select?: readonly string[];
 }
 
 export interface LegacyImport {
@@ -86,10 +91,11 @@ export function importLegacyDatabase(
           .get(table.from);
         if (exists === undefined) continue;
         const columns = table.columns.map(quoted).join(", ");
+        const select = table.select?.join(", ") ?? columns;
         const result = db
           .prepare(
             `INSERT OR IGNORE INTO main.${quoted(table.to)} (${columns})
-             SELECT ${columns} FROM legacy.${quoted(table.from)}`,
+             SELECT ${select} FROM legacy.${quoted(table.from)}`,
           )
           .run();
         copied += Number(result.changes);
@@ -137,10 +143,19 @@ export const ISSUE_SWEEP_IMPORT: LegacyImport = {
   ],
 };
 
-/** Milestone Sweep's record of the threads started from an issue's row. */
+const LINK_COLUMNS = ["thread_id", "repo", "kind", "number", "source", "created_at"] as const;
+
+/** Milestone Sweep's record of the threads started from an issue's row, as thread links. */
 export const MILESTONE_SWEEP_IMPORT: LegacyImport = {
   pluginId: "milestone-sweep",
-  tables: [{ from: "threads", to: "milestone_threads", columns: ["repo", "number", "thread_id"] }],
+  tables: [
+    {
+      from: "threads",
+      to: "thread_links",
+      columns: LINK_COLUMNS,
+      select: ["thread_id", "lower(repo)", "'issue'", "number", "'spawned:milestone-sweep'", "0"],
+    },
+  ],
 };
 
 /**
@@ -170,7 +185,12 @@ export const CONTRIBUTOR_DASHBOARD_IMPORT: LegacyImport = {
     },
     { from: "issues", to: "dashboard_issues", columns: ["id", "repository", "number", "updated_at", "data"] },
     { from: "issue_timeline_items", to: "dashboard_issue_timeline_items", columns: ["id", "issue_id", "data"] },
-    { from: "threads", to: "dashboard_threads", columns: ["repository", "kind", "number", "thread_id", "started_at"] },
+    {
+      from: "threads",
+      to: "thread_links",
+      columns: LINK_COLUMNS,
+      select: ["thread_id", "lower(repository)", "kind", "number", "'spawned:contributor-dashboard'", "started_at"],
+    },
     { from: "releases", to: "dashboard_releases", columns: ["id", "repository", "created_at", "data"] },
     { from: "teams", to: "dashboard_teams", columns: ["repository", "slug", "members"] },
     { from: "milestones", to: "dashboard_milestones", columns: ["repository", "number", "data"] },
