@@ -474,28 +474,6 @@ export default async function plugin(bb: BbPluginApi) {
     },
 
 
-    linkThread({ threadId, repo, kind, number, source }) {
-      store.link({ threadId, repo, kind, number, source, createdAt: Date.now() });
-      publish(threadId);
-      return null;
-    },
-
-    unlinkThread({ threadId, source }) {
-      store.unlink(threadId, source);
-      publish(threadId);
-      return null;
-    },
-
-    threadsForItems({ items }) {
-      return store.threadsForItems(items);
-    },
-
-    itemsForThread({ threadId }) {
-      return store
-        .itemsForThread(threadId)
-        .map(({ repo, kind, number, source }) => ({ repo, kind, number, source }));
-    },
-
     harvestAssignments() {
       return harvest.assignments();
     },

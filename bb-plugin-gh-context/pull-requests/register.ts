@@ -12,8 +12,7 @@ import {
 } from "./open-pr.js";
 import { isAdoptable } from "./adopt.js";
 import type { createHarvestBridge } from "bb-plugin-harvest/bridge";
-import { createSweepLinks, unclaimedPromptThreadIds } from "../links.js";
-import { createLocalThreadLinks } from "../context/local-links.js";
+import { createPageLinks, unclaimedPromptThreadIds } from "../context/page-links.js";
 import type { Store as ContextStore } from "../context/store.js";
 import { rpcContract } from "./contract.js";
 import { createSyncUsage, fetchFeedback } from "@danielb/gh-shared/gh";
@@ -193,11 +192,7 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
   const store = createStore(shared.db);
   // The past hour of sweeps and what each cost on GitHub, for the sync status.
   const syncUsage = createSyncUsage();
-  const links = createSweepLinks(
-    createLocalThreadLinks(shared.contextStore, shared.contextChanged),
-    PULL_REQUESTS_LINK_ID,
-    "pull",
-  );
+  const links = createPageLinks(shared.contextStore, shared.contextChanged, PULL_REQUESTS_LINK_ID, "pull");
 
   /**
    * Drops links whose thread no longer exists or has been archived.

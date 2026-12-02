@@ -6,7 +6,7 @@ import {
   createSweepLinks,
   createThreadLinksBridge,
   unclaimedPromptThreadIds,
-} from "bb-plugin-gh-context/links";
+} from "./gh-context-links.js";
 import { rpcContract } from "./issues/contract.js";
 import { boardForRow, parseBoardNames, parseStatusOrder, shouldAutoApply } from "./issues/board.js";
 import { seenThroughOwn } from "./issues/comments.js";

@@ -324,27 +324,15 @@ has not mounted, or has failed, keeps bb's.
 | Reviews: permission mode for spawned threads | `full` | `full` lets the thread read the pull request from GitHub |
 | Reviews: provider for spawned threads | `claude-code` | The review prompt uses a Claude Code skill |
 
-## For the sweeps
+## Thread links
 
-The pages read and write links in-process, recorded
-under the ids of the plugins they used to be (`spawned:pr-sweep`,
+Each page reads and writes `thread_links` directly, recording its links
+under the id of the plugin it used to be (`spawned:pr-sweep`,
 `adopted:issue-sweep`, `spawned:review-sweep`), so threads started before
-they moved here still count. For any other plugin,
-`bb-plugin-gh-context/links` is a bridge over bb's plugin RPC:
-
-```ts
-import { createThreadLinksBridge } from "bb-plugin-gh-context/links";
-
-const links = createThreadLinksBridge(bb);
-await links.linkThread({ threadId, repo, kind: "pull", number, source: "spawned:pr-sweep" });
-const rows = await links.threadsForItems([{ repo, kind: "pull", number }]);
-```
-
-Each link records why it exists (`prompt`, `opening-line`, `via-pr`,
-`spawned:<plugin>`, `adopted:<plugin>`), so a sweep can ask for the threads it
-started without depending on how a prompt happened to read. The bridge throws
-when gh-context is missing rather than answering empty: a sweep without its
-links would offer "Start thread" on work already underway.
+the page moved here still count. Each link records why it exists (`prompt`,
+`opening-line`, `via-pr`, `spawned:<id>`, `adopted:<id>`), so a page can ask
+for the threads it started without depending on how a prompt happened to
+read.
 
 ## Not yet
 
@@ -361,16 +349,15 @@ display-only.
 | `migrations.ts` | Every table, for the banner and each page, in one append-only list |
 | `legacy-import.ts` | Copies a retired sweep plugin's notes and seen counts in, once |
 | `context/store.ts` | `thread_links` and `prompt_scan` |
-| `context/local-links.ts` | The links bridge for a page that runs inside this plugin |
+| `context/page-links.ts` | One page's view of `thread_links`: its own threads per item, and linking and releasing them |
 | `context/gh.ts` | The only place `gh` runs, with its cache |
 | `context/checks.ts` | Counts a pull request's checks from `gh`'s rollup the way bb does, and lists them for the checks menu |
-| `context/contract.ts` | The RPC contract, including the bridge's methods and Harvest's relayed ones |
+| `context/contract.ts` | The banner's RPC contract, including Harvest's relayed methods |
 | `context/hide.ts` | The content script that hides bb's banner |
 | `context/harvest-item.ts` | Which issue or pull request a Harvest timer is recorded against |
 | `components/context-banner.tsx` | The banner, drawn from props alone |
 | `components/reviewer-stack.tsx` | The pull request's reviewers: avatars with a badge for each review |
-| `links.ts` | The bridge the sweeps import |
-| `server.ts` | Assembles a thread's context, scans prompts, and serves the links |
+| `server.ts` | Assembles a thread's context, scans prompts, and registers each page |
 | `app.tsx` | Loads the context and registers the banner and the content script |
 | `banner.stories.tsx` | bb's banner and this one side by side, and one row per state |
 | `pull-requests/` | The Pull requests page: its sweep, flags, worktrees, store, RPC methods (`pullRequests.*`), and panel |

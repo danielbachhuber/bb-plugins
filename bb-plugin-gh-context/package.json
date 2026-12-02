@@ -67,9 +67,5 @@
     "typescript": "^6.0.3",
     "vaul": "^1.1.2",
     "vitest": "^4.1.12"
-  },
-  "exports": {
-    "./links": "./links.ts",
-    "./links/testing": "./links-testing.ts"
   }
 }

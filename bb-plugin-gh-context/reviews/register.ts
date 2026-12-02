@@ -22,8 +22,7 @@ import {
   type RepoFilter,
 } from "./spawn-target.js";
 import { createStore, type DatabaseLike } from "./store.js";
-import { createSweepLinks } from "../links.js";
-import { createLocalThreadLinks } from "../context/local-links.js";
+import { createPageLinks } from "../context/page-links.js";
 import type { Store as ContextStore } from "../context/store.js";
 
 export { rpcContract };
@@ -145,11 +144,7 @@ export function registerReviews(bb: BbPluginApi, shared: ReviewsShared) {
   const store = createStore(shared.db);
   // The past hour of sweeps and what each cost on GitHub, for the sync status.
   const syncUsage = createSyncUsage();
-  const links = createSweepLinks(
-    createLocalThreadLinks(shared.contextStore, shared.contextChanged),
-    REVIEWS_LINK_ID,
-    "pull",
-  );
+  const links = createPageLinks(shared.contextStore, shared.contextChanged, REVIEWS_LINK_ID, "pull");
 
   /**
    * Drops links whose thread no longer exists or has been archived.

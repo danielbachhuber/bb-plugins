@@ -2,8 +2,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createSyncUsage } from "@danielb/gh-shared/gh";
 import type { createHarvestBridge } from "bb-plugin-harvest/bridge";
 import { isAdoptable } from "./adopt.js";
-import { createSweepLinks, unclaimedPromptThreadIds } from "../links.js";
-import { createLocalThreadLinks } from "../context/local-links.js";
+import { createPageLinks, unclaimedPromptThreadIds } from "../context/page-links.js";
 import type { Store as ContextStore } from "../context/store.js";
 import { rpcContract } from "./contract.js";
 import { boardForRow, parseBoardNames, parseStatusOrder, shouldAutoApply } from "./board.js";
@@ -278,11 +277,7 @@ export function registerIssues(bb: BbPluginApi, shared: IssuesShared) {
   const store = createStore(shared.db);
   // The past hour of sweeps and what each cost on GitHub, for the sync status.
   const syncUsage = createSyncUsage();
-  const links = createSweepLinks(
-    createLocalThreadLinks(shared.contextStore, shared.contextChanged),
-    ISSUES_LINK_ID,
-    "issue",
-  );
+  const links = createPageLinks(shared.contextStore, shared.contextChanged, ISSUES_LINK_ID, "issue");
 
   /** Consecutive sweeps that could not reach gh, for the log. */
   let unavailableRuns = 0;

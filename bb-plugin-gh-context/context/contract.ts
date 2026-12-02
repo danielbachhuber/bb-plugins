@@ -4,7 +4,6 @@ import { z } from "zod";
 const threadInput = z.object({ threadId: z.string() }).strict();
 
 const itemKind = z.enum(["issue", "pull"]);
-const itemKey = z.object({ repo: z.string(), kind: itemKind, number: z.number() }).strict();
 
 /**
  * Where your review of the pull request stands: asked for, asked for again
@@ -160,13 +159,6 @@ export type ContextChanges = z.infer<typeof changesSchema>;
 export type RunningReference = z.infer<typeof runningSchema>;
 export type MergeMethod = "merge" | "squash" | "rebase";
 
-const linkSchema = z.object({
-  repo: z.string(),
-  kind: itemKind,
-  number: z.number(),
-  source: z.string(),
-});
-
 export const rpcContract = defineRpcContract({
   threadContext: {
     input: threadInput,
@@ -180,39 +172,6 @@ export const rpcContract = defineRpcContract({
   },
   markPullRequestReady: { input: threadInput, output: z.null() },
   archiveThread: { input: threadInput, output: z.null() },
-
-  /**
-   * The links bridge's methods (`bb-plugin-gh-context/links`), for the sweeps.
-   * gh-context is the one record of which threads are about which items.
-   */
-  linkThread: {
-    input: z
-      .object({
-        threadId: z.string(),
-        repo: z.string(),
-        kind: itemKind,
-        number: z.number(),
-        source: z.string(),
-      })
-      .strict(),
-    output: z.null(),
-  },
-  unlinkThread: {
-    input: z.object({ threadId: z.string(), source: z.string().optional() }).strict(),
-    output: z.null(),
-  },
-  threadsForItems: {
-    input: z.object({ items: z.array(itemKey) }).strict(),
-    output: z.array(
-      itemKey.extend({
-        threads: z.array(z.object({ threadId: z.string(), source: z.string() })),
-      }),
-    ),
-  },
-  itemsForThread: {
-    input: threadInput,
-    output: z.array(linkSchema),
-  },
 
   /**
    * The Harvest surface, proxied.

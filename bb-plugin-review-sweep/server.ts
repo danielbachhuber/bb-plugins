@@ -22,7 +22,7 @@ import {
   type RepoFilter,
 } from "./review/spawn-target.js";
 import { MIGRATIONS, createStore } from "./review/store.js";
-import { createSweepLinks, createThreadLinksBridge } from "bb-plugin-gh-context/links";
+import { createSweepLinks, createThreadLinksBridge } from "./gh-context-links.js";
 
 export { rpcContract };
 

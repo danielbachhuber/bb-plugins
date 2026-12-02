@@ -5,7 +5,9 @@ import { z } from "zod";
  * A sweep's link to gh-context, the one record of which threads are about
  * which GitHub issues and pull requests.
  *
- * Exported as `bb-plugin-gh-context/links`. bb plugins cannot share a
+ * A frozen copy of the bridge gh-context exported while this plugin was in
+ * use. GH Context now runs this page itself and no longer answers these calls.
+ * bb plugins cannot share a
  * database, but they can call each other's RPC, so every link lives in
  * gh-context and this file is only a transport. `callRpc` validates each
  * response against the schema declared here.

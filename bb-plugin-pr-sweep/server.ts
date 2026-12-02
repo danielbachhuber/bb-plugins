@@ -16,7 +16,7 @@ import {
   createSweepLinks,
   createThreadLinksBridge,
   unclaimedPromptThreadIds,
-} from "bb-plugin-gh-context/links";
+} from "./gh-context-links.js";
 import { rpcContract } from "./sweep/contract.js";
 import { createSyncUsage, fetchFeedback } from "@danielb/gh-shared/gh";
 import { prepareForPullRequest, runGit } from "@danielb/gh-shared/projects";

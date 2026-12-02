@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createFakePluginHost as createHost,
 } from "@get-bb/plugin-sdk/testing";
-import { createFakeGhContext, type FakeGhContext } from "bb-plugin-gh-context/links/testing";
+import { createFakeGhContext, type FakeGhContext } from "./gh-context-links-testing.js";
 import plugin from "./server.js";
 import { createStore } from "./issues/store.js";
 

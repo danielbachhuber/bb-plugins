@@ -99,6 +99,14 @@ async function setup({ prompt = `Work on ${ISSUE}`, environment = true, archived
   return { bb, harness };
 }
 
+/** The thread's rows in thread_links, read straight from the plugin's database. */
+function linksFor(bb: Awaited<ReturnType<typeof setup>>["bb"], threadId: string) {
+  return bb.storage
+    .database()
+    .prepare(`SELECT repo, kind, number, source FROM thread_links WHERE thread_id = ? ORDER BY created_at`)
+    .all(threadId);
+}
+
 describe("threadContext", () => {
   it("links the issue the first prompt names, and reads the prompt only once", async () => {
     const { harness } = await setup();
@@ -120,11 +128,9 @@ describe("threadContext", () => {
   });
 
   it("links the pull request a prompt names, for the sweeps to adopt", async () => {
-    const { harness } = await setup({ prompt: "Review https://github.com/acme/widgets/pull/128", environment: false });
+    const { bb, harness } = await setup({ prompt: "Review https://github.com/acme/widgets/pull/128", environment: false });
     await harness.behavior.callRpc("threadContext", { threadId: "thr_one" });
-    expect(await harness.behavior.callRpc("itemsForThread", { threadId: "thr_one" })).toEqual([
-      { repo: "acme/widgets", kind: "pull", number: 128, source: "prompt" },
-    ]);
+    expect(linksFor(bb, "thr_one")).toEqual([{ repo: "acme/widgets", kind: "pull", number: 128, source: "prompt" }]);
   });
 
   it("does not mark a thread scanned before its first prompt exists", async () => {
@@ -206,42 +212,14 @@ describe("threadContext", () => {
 });
 
 describe("links", () => {
-  it("round-trips a sweep's link and tells banners to look again", async () => {
-    const { harness } = await setup({ prompt: null });
-    await harness.behavior.callRpc("linkThread", {
-      threadId: "thr_two",
-      repo: "Acme/Widgets",
-      kind: "pull",
-      number: 128,
-      source: "spawned:pr-sweep",
-    });
-    expect(
-      await harness.behavior.callRpc("threadsForItems", {
-        items: [{ repo: "acme/widgets", kind: "pull", number: 128 }],
-      }),
-    ).toEqual([
-      {
-        repo: "acme/widgets",
-        kind: "pull",
-        number: 128,
-        threads: [{ threadId: "thr_two", source: "spawned:pr-sweep" }],
-      },
-    ]);
-    expect(harness.inspection.realtimeSignals).toContainEqual(
-      expect.objectContaining({ channel: REALTIME_CHANNEL, payload: { threadId: "thr_two" } }),
-    );
-
-    await harness.behavior.callRpc("unlinkThread", { threadId: "thr_two", source: "spawned:pr-sweep" });
-    expect(await harness.behavior.callRpc("itemsForThread", { threadId: "thr_two" })).toEqual([]);
-  });
-
   it("forgets a deleted thread's links", async () => {
-    const { harness } = await setup();
+    const { bb, harness } = await setup();
     await harness.behavior.callRpc("threadContext", { threadId: "thr_one" });
+    expect(linksFor(bb, "thr_one")).toHaveLength(1);
     await harness.behavior.emitThreadEvent("thread.deleted", {
       thread: makeThreadResponse({ id: "thr_one" }),
     });
-    expect(await harness.behavior.callRpc("itemsForThread", { threadId: "thr_one" })).toEqual([]);
+    expect(linksFor(bb, "thr_one")).toEqual([]);
   });
 });
 

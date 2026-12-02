@@ -1,6 +1,6 @@
 /**
- * An in-memory gh-context for the sweeps' tests, exported as
- * `bb-plugin-gh-context/links/testing`.
+ * An in-memory gh-context for this sweep's tests. A frozen copy of what gh-context
+ * exported while this plugin was in use.
  *
  * It answers `bb.sdk.plugins.callRpc` the way gh-context's server does for the
  * bridge's methods, and says every other plugin is missing, so Harvest reads

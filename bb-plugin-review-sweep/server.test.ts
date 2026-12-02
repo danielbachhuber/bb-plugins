@@ -8,7 +8,7 @@ import {
   createFakePluginHost as createHost,
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
-import { createFakeGhContext, type FakeGhContext } from "bb-plugin-gh-context/links/testing";
+import { createFakeGhContext, type FakeGhContext } from "./gh-context-links-testing.js";
 import { createStore } from "./review/store.js";
 import type { ClassifiedRow } from "./review/types.js";
 import plugin from "./server.js";
