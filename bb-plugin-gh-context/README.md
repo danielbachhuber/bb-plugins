@@ -1,6 +1,6 @@
 # GH Context
 
-GitHub in bb, in three places:
+GitHub in bb, in four places:
 
 - A banner above the composer that shows what a thread is about on GitHub: its
   pull request, its place in a stack, and who is reviewing it, the issues it
@@ -12,10 +12,11 @@ GitHub in bb, in three places:
   thread on each.
 - A **Reviews** page, listing every open pull request waiting on a review
   from you, with a button to start a review thread for each.
+- An **Issues** page, listing every open issue assigned to you by what needs
+  you and by board status, with a button to start a thread on each.
 
 It is also the one record of which threads belong to which GitHub issues and
-pull requests. Both pages use it directly, and Issue Sweep reads and writes
-its thread links through it.
+pull requests, and all three pages use it directly.
 
 ## Install on a new machine
 
@@ -89,6 +90,35 @@ snoozes stay until you change them.
 Review Sweep was a separate plugin before this page. On first start GH Context
 copies its notes, seen counts, and snoozes from that plugin's database, once.
 `node scripts/copy-sweep-settings.mjs review-sweep` copies any of its settings
+you had changed.
+
+## The Issues page
+
+Every open issue assigned to you, in two columns. The left holds what needs
+you: new comments, stale issues, issues with a thread, and the ones in
+**Issues: statuses that are on you**. The right holds everything else,
+grouped by board status. Each row shows the issue's board stage track, its
+sub-issues and blockers, a local note, and new comment counts, with the
+comments a click away. **On hold** sinks an issue to one line at the bottom
+of the left column.
+
+**Start thread** opens bb's composer under the row. Starting a thread moves
+the issue to **Issues: board status when a thread starts** (In Progress by
+default), and a closing pull request opening moves it to **Issues: board
+status when a closing pull request opens** (In Review). Each move is made
+once, so a move you make by hand is never undone. The status picker on a row
+moves it by hand. A thread started from the composer whose first prompt links
+one of these issues is adopted, as on the Pull requests page.
+
+Each sweep makes one `gh search issues` call to find the repositories with
+issues assigned to you, one call per repository for those issues and their
+board items, one read of the commenters per issue with new comments, and a
+board lookup per board owner, every **Issues: sync interval** and on
+**Refresh**.
+
+Issue Sweep was a separate plugin before this page. On first start GH Context
+copies its notes, holds, seen counts, and record of board moves, once.
+`node scripts/copy-sweep-settings.mjs issue-sweep` copies any of its settings
 you had changed.
 
 ## Which issues a thread is about
@@ -218,6 +248,19 @@ has not mounted, or has failed, keeps bb's.
 | Pull requests: permission mode for spawned threads | `full` | `full` lets a thread push its fix |
 | Pull requests: provider for spawned threads | `claude-code` | The prompts use Claude Code skills |
 | Pull requests: adopt threads started by hand | `on` | Link and retitle composer threads that name one of your pull requests |
+| Issues: sync interval (minutes) | `5` | How often the Issues page sweeps |
+| Issues: project boards | blank | Board names, comma separated; each issue shows its status from the first it is on |
+| Issues: board stages, in order | `Backlog,Ready,In Progress,In Review` | The stage track drawn on each row |
+| Issues: stale after (days) | `7` | How long a counted issue may sit untouched before it moves up, flagged |
+| Issues: only sweep repositories checked out here | `on` | Sweep only repositories a bb project here has as a remote |
+| Issues: also sweep these repositories | blank | Comma or newline separated `owner/name` |
+| Issues: model for issue threads | blank | Blank takes the provider's default |
+| Issues: permission mode for spawned threads | `full` | `full` lets the thread read the issue from GitHub |
+| Issues: provider for spawned threads | `claude-code` | Provider for Start thread |
+| Issues: statuses that are on you | `In Progress,Ready` | Which board statuses go in the left column; blank counts every issue |
+| Issues: board status when a thread starts | `In Progress` | Blank turns the move off |
+| Issues: board status when a closing pull request opens | `In Review` | Blank turns the move off |
+| Issues: adopt threads started by hand | `on` | Link, move, and retitle composer threads that name one of your issues |
 | Reviews: sync interval (minutes) | `5` | How often the Reviews page sweeps |
 | Reviews: only show repositories checked out here | `on` | List only requests in repositories a bb project here has as a remote |
 | Reviews: also show these repositories | blank | Comma or newline separated `owner/name`, listed even without a checkout |
@@ -228,10 +271,10 @@ has not mounted, or has failed, keeps bb's.
 
 ## For the sweeps
 
-The Pull requests and Reviews pages read and write links in-process, recorded
-as `spawned:pr-sweep`, `adopted:pr-sweep`, and `spawned:review-sweep`, so
-threads started before they moved here still count. For Issue Sweep, which is
-still a separate plugin,
+The pages read and write links in-process, recorded
+under the ids of the plugins they used to be (`spawned:pr-sweep`,
+`adopted:issue-sweep`, `spawned:review-sweep`), so threads started before
+they moved here still count. For any other plugin,
 `bb-plugin-gh-context/links` is a bridge over bb's plugin RPC:
 
 ```ts
@@ -260,7 +303,7 @@ display-only.
 | Path | What it holds |
 | --- | --- |
 | `context/rules.ts` | The three linking rules, as pure functions over prompt text and pull request data |
-| `migrations.ts` | Every table, for the banner and both pages, in one append-only list |
+| `migrations.ts` | Every table, for the banner and each page, in one append-only list |
 | `legacy-import.ts` | Copies a retired sweep plugin's notes and seen counts in, once |
 | `context/store.ts` | `thread_links` and `prompt_scan` |
 | `context/local-links.ts` | The links bridge for a page that runs inside this plugin |
@@ -277,6 +320,8 @@ display-only.
 | `banner.stories.tsx` | bb's banner and this one side by side, and one row per state |
 | `pull-requests/` | The Pull requests page: its sweep, flags, worktrees, store, RPC methods (`pullRequests.*`), and panel |
 | `pr-list.stories.tsx` | The Pull requests page's states |
+| `issues/` | The Issues page: its sweep, board moves, store, RPC methods (`issues.*`), and panel |
+| `issue-list.stories.tsx` | The Issues page's states |
 | `reviews/` | The Reviews page: its sweep, ordering, store, RPC methods (`reviews.*`), and panel |
 | `review-list.stories.tsx` | The Reviews page's states |
 

@@ -125,3 +125,14 @@ export const PR_SWEEP_IMPORT: LegacyImport = {
     { from: "dismissals", to: "pull_request_dismissals", columns: ["repo", "number", "fingerprint", "dismissed_at"] },
   ],
 };
+
+/** Issue Sweep's notes and holds, seen counts, and its record of board moves. */
+export const ISSUE_SWEEP_IMPORT: LegacyImport = {
+  pluginId: "issue-sweep",
+  tables: [
+    { from: "notes", to: "issue_notes", columns: ["repo", "number", "body", "updated_at", "on_hold"] },
+    { from: "seen", to: "issue_seen", columns: ["repo", "number", "comments", "seen_at"] },
+    { from: "board_auto", to: "issue_board_auto", columns: ["repo", "number", "status", "applied_at"] },
+    { from: "status_moves", to: "issue_status_moves", columns: ["repo", "number", "moved_at"] },
+  ],
+};

@@ -1,5 +1,10 @@
 # bb-plugin-issue-sweep
 
+**Retired.** This plugin is now the Issues page in
+[GH Context](../bb-plugin-gh-context), which copies its notes, holds, seen
+counts, and board-move records on first start. This directory is kept for
+reference.
+
 A bb sidebar panel listing every open GitHub issue assigned to you, across all
 repositories, in two columns: what needs you, and everything else grouped by
 board status.

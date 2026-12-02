@@ -16,6 +16,7 @@ import type { MergeMethod, RunningReference, ThreadContext, rpcContract } from "
 import { harvestItem } from "./context/harvest-item";
 import * as hideDefaultBanner from "./context/hide";
 import { navBadgeRedContentScript } from "@danielbachhuber/bb-plugin-component-library/nav-badge";
+import { registerIssuesApp } from "./issues/app";
 import { registerPullRequestsApp } from "./pull-requests/app";
 import { registerReviewsApp } from "./reviews/app";
 
@@ -209,4 +210,5 @@ export default definePluginApp((app) => {
   app.contentScripts.register(navBadgeRedContentScript);
   registerPullRequestsApp(app);
   registerReviewsApp(app);
+  registerIssuesApp(app);
 });

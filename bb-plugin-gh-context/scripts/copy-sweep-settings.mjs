@@ -31,6 +31,22 @@ const MAPS = {
     providerId: "pullRequestsProviderId",
     adoptHandStartedThreads: "pullRequestsAdoptHandStartedThreads",
   },
+  "issue-sweep": {
+    syncIntervalMinutes: "issuesSyncIntervalMinutes",
+    projectBoard: "issuesProjectBoard",
+    boardStages: "issuesBoardStages",
+    staleAfterDays: "issuesStaleAfterDays",
+    ghPath: "ghPath",
+    filterToProjects: "issuesFilterToProjects",
+    extraRepositories: "issuesExtraRepositories",
+    model: "issuesModel",
+    permissionMode: "issuesPermissionMode",
+    providerId: "issuesProviderId",
+    countedStatuses: "issuesCountedStatuses",
+    statusOnStart: "issuesStatusOnStart",
+    statusOnPullRequest: "issuesStatusOnPullRequest",
+    adoptHandStartedThreads: "issuesAdoptHandStartedThreads",
+  },
 };
 
 const [pluginId, ...flags] = process.argv.slice(2);

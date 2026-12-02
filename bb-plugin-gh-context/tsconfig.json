@@ -32,12 +32,15 @@
     "migrations.ts",
     "legacy-import.ts",
     "reviews",
-    "pull-requests"
+    "pull-requests",
+    "issues"
   ],
   "exclude": [
     "reviews/*.test.ts",
     "reviews/*.test.tsx",
     "pull-requests/*.test.ts",
-    "pull-requests/*.test.tsx"
+    "pull-requests/*.test.tsx",
+    "issues/*.test.ts",
+    "issues/*.test.tsx"
   ]
 }

@@ -40,10 +40,6 @@
       "source": "./bb-plugin-impromptu-ui"
     },
     {
-      "name": "issue-sweep",
-      "source": "./bb-plugin-issue-sweep"
-    },
-    {
       "name": "markdown-editor",
       "source": "./bb-plugin-markdown-editor"
     },

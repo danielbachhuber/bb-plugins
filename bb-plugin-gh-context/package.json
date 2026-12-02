@@ -9,7 +9,7 @@
   },
   "bb": {
     "name": "GH Context",
-    "description": "Shows each thread's pull request, issues, and Harvest timer above the composer, with pages for your pull requests and requested reviews.",
+    "description": "Shows each thread's pull request, issues, and Harvest timer above the composer, with pages for your pull requests, reviews, and issues.",
     "branding": {
       "icon": "Github"
     },

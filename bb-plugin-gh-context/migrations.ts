@@ -127,4 +127,52 @@ export const MIGRATIONS = [
      dismissed_at INTEGER NOT NULL,
      PRIMARY KEY (repo, number)
    )`,
+  // --- Issues ---
+  // The last sweep's open issues assigned to you, replaced whole each sweep.
+  `CREATE TABLE IF NOT EXISTS issue_rows (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     payload TEXT NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  `CREATE TABLE IF NOT EXISTS issue_meta (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     swept_at INTEGER,
+     skipped_repos TEXT NOT NULL DEFAULT '[]',
+     truncated INTEGER NOT NULL DEFAULT 0,
+     last_error TEXT
+   )`,
+  // The board status this plugin last set on an issue, so it never sets the
+  // same one twice and never undoes a move made by hand.
+  `CREATE TABLE IF NOT EXISTS issue_board_auto (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     status TEXT NOT NULL,
+     applied_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // The local note on an issue, and whether it is on hold. Never sent to GitHub.
+  `CREATE TABLE IF NOT EXISTS issue_notes (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     body TEXT NOT NULL,
+     updated_at INTEGER NOT NULL,
+     on_hold INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (repo, number)
+   )`,
+  // The comment count when an issue was last opened from the page.
+  `CREATE TABLE IF NOT EXISTS issue_seen (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     comments INTEGER NOT NULL,
+     seen_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // When an issue's board status last changed, by anyone, for its age.
+  `CREATE TABLE IF NOT EXISTS issue_status_moves (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     moved_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
 ];
