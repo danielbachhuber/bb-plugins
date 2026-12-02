@@ -216,6 +216,5 @@ export const CONTRIBUTOR_DASHBOARD_IMPORT: LegacyImport = {
     },
     { from: "releases", to: "dashboard_releases", columns: ["id", "repository", "created_at", "data"] },
     { from: "teams", to: "dashboard_teams", columns: ["repository", "slug", "members"] },
-    { from: "milestones", to: "dashboard_milestones", columns: ["repository", "number", "data"] },
   ],
 };

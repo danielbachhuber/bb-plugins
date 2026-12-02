@@ -127,9 +127,6 @@ export function createStore(db: Database) {
   const deleteTeams = db.prepare(`DELETE FROM dashboard_teams WHERE repository = ?`);
   const insertTeam = db.prepare(`INSERT INTO dashboard_teams (repository, slug, members) VALUES (?, ?, ?)`);
   const selectTeams = db.prepare(`SELECT slug, members FROM dashboard_teams WHERE repository = ?`);
-  const deleteMilestones = db.prepare(`DELETE FROM dashboard_milestones WHERE repository = ?`);
-  const insertMilestone = db.prepare(`INSERT INTO dashboard_milestones (repository, number, data) VALUES (?, ?, ?)`);
-  const selectMilestones = db.prepare(`SELECT data FROM dashboard_milestones WHERE repository = ? ORDER BY number`);
 
   const writeIssueItems = (issueId: string, items: readonly IssueTimelineItem[]) => {
     for (const item of items) upsertIssueItem.run(item.id, issueId, JSON.stringify(item));
@@ -266,16 +263,6 @@ export function createStore(db: Database) {
       return new Map(rows.map((row) => [row.slug, JSON.parse(row.members) as string[]]));
     },
 
-    /** Every open milestone, replacing what the last sync stored, so a closed one drops out. */
-    replaceMilestones: db.transaction((repository: string, milestones: readonly Milestone[]) => {
-      deleteMilestones.run(repository);
-      for (const milestone of milestones) insertMilestone.run(repository, milestone.number, JSON.stringify(milestone));
-    }),
-
-    /** The open milestones; empty until a sync has read them. */
-    readMilestones(repository: string): Milestone[] {
-      return (selectMilestones.all(repository) as Array<{ data: string }>).map((row) => JSON.parse(row.data) as Milestone);
-    },
 
     saveSyncState(repository: string, state: SyncState): void {
       upsertState.run(

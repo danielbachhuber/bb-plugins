@@ -338,4 +338,8 @@ export const MIGRATIONS = [
   ...["review_notes", "pull_request_notes", "issue_notes", "review_seen", "pull_request_seen", "issue_seen"].map(
     (table) => `DROP TABLE IF EXISTS ${table}`,
   ),
+  // --- One record of milestones ---
+  // The Dashboard reads its milestones from the Milestones page's rows,
+  // which that page's sync keeps for the Dashboard's repository too.
+  `DROP TABLE IF EXISTS dashboard_milestones`,
 ];

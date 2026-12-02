@@ -24,6 +24,9 @@ import { subthreadRequest } from "./components/thread-seed.js";
 import { AUTHORED_PAGE_SIZE, PAGE_SIZE, pageOf } from "./paging.js";
 import { bucketsFor } from "./period.js";
 import { createStore, type ThreadKind } from "./mirror/store.js";
+import type { Milestone } from "./mirror/github.js";
+import { createStore as createMilestoneStore } from "../milestones/store.js";
+import type { StoredMilestone } from "../milestones/github.js";
 import { createPageLinks, releaseWhenArchived } from "../context/page-links.js";
 import type { Store } from "../context/store.js";
 
@@ -76,6 +79,12 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
   if (repository !== "" && !configured) bb.log.warn(`repository setting "${repository}" is not owner/name`);
 
   const store = createStore(shared.db as never);
+  const milestoneStore = createMilestoneStore(shared.db as never);
+  /**
+   * The repository's open milestones, from the Milestones page's rows, which
+   * that page's sync keeps for this repository too.
+   */
+  const readMilestones = (): Milestone[] => milestoneStore.readRepository(repository).map(toDashboardMilestone);
   const gh = createGhRunner(ghPath);
   // The past hour of syncs and what each cost, for the header's summary.
   // Every GitHub call the plugin makes is inside a sync.
@@ -207,7 +216,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
         flow: flowOf({ pullRequests: prs, issues }, buckets[0].start, buckets.at(-1)!.end),
         velocity: { merge: mergeFlows(prs, buckets, now), review: reviewFlows(prs, buckets, now) },
         closedIssues: closedIssues(issues, buckets),
-        milestones: milestoneSummaries(store.readMilestones(repository), issues, buckets),
+        milestones: milestoneSummaries(readMilestones(), issues, buckets),
         releases: releaseSummaries(store.readReleases(repository), prs, repository, buckets[0].start, buckets.at(-1)!.end),
         // A pull request opened before the period can still merge inside it,
         // so authoring reads them all rather than only the recently updated.
@@ -305,7 +314,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
       const buckets = bucketsFor(range);
       const prs = store.readActivity(repository, 0);
       const issues = store.readIssues(repository, 0);
-      const found = store.readMilestones(repository).find((milestone) => milestone.number === number) ?? null;
+      const found = readMilestones().find((milestone) => milestone.number === number) ?? null;
       if (found === null) return { repository, buckets, milestone: null, ...empty, ...finder(prs), sync: status() };
       const detail = milestoneDetail(found, issues, prs, Date.now());
       return {
@@ -478,5 +487,19 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
     },
   });
 
-  return { cli };
+  // The Milestones page syncs this repository's milestones for the charts.
+  return { cli, repository: configured ? repository : null };
+}
+
+/** The Milestones page's stored milestone, in the shape the Dashboard's charts read. */
+export function toDashboardMilestone(milestone: StoredMilestone): Milestone {
+  return {
+    number: milestone.number,
+    title: milestone.title,
+    url: milestone.url,
+    dueOn: milestone.due === null ? null : new Date(milestone.due).toISOString(),
+    createdAt: new Date(milestone.createdAt).toISOString(),
+    openIssues: { totalCount: milestone.open },
+    closedIssues: { totalCount: milestone.closed },
+  };
 }

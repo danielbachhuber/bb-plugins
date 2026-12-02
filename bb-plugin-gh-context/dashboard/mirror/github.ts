@@ -303,6 +303,10 @@ query($owner: String!, $name: String!, $first: Int!, $after: String) {
 }`;
 
 /** An open milestone, with GitHub's own count of the issues in it. */
+/**
+ * An open milestone as the Dashboard reads it, from the Milestones page's
+ * stored rows.
+ */
 export interface Milestone {
   number: number;
   title: string;
@@ -314,25 +318,6 @@ export interface Milestone {
   openIssues: { totalCount: number };
   closedIssues: { totalCount: number };
 }
-
-/**
- * One page of the repository's open milestones. A repository keeps a few
- * dozen at most, so one call of 100 reads them all and costs one point of the
- * rate limit.
- */
-export const MILESTONES_QUERY = `
-query($owner: String!, $name: String!, $after: String) {
-  repository(owner: $owner, name: $name) {
-    milestones(first: 100, after: $after, states: [OPEN]) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        number title url dueOn createdAt
-        openIssues: issues(states: [OPEN]) { totalCount }
-        closedIssues: issues(states: [CLOSED]) { totalCount }
-      }
-    }
-  }
-}`;
 
 /** A team in the repository's organization, and everyone on it. */
 export interface OrganizationTeam {

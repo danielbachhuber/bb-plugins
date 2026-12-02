@@ -70,6 +70,14 @@ export function createStore(db: Database) {
       return rows.map((row) => JSON.parse(row.payload) as StoredMilestone);
     },
 
+    /** One repository's open milestones, by number, whatever its spelling. */
+    readRepository(repo: string): StoredMilestone[] {
+      const rows = db.prepare("SELECT payload FROM milestone_rows WHERE lower(repo) = lower(?) ORDER BY number").all(repo) as Array<{
+        payload: string;
+      }>;
+      return rows.map((row) => JSON.parse(row.payload) as StoredMilestone);
+    },
+
     readOne(repo: string, number: number): StoredMilestone | null {
       const row = db.prepare("SELECT payload FROM milestone_rows WHERE lower(repo) = lower(?) AND number = ?").get(repo, number) as
         | { payload: string }

@@ -25,6 +25,8 @@ export interface MilestonesShared {
   contextChanged: (threadId: string) => void;
   /** gh-context's own gh path setting. */
   ghPath: () => Promise<string>;
+  /** The Dashboard page's repository, whose milestones its charts read from here. */
+  dashboardRepository?: () => Promise<string | null>;
 }
 
 /**
@@ -82,13 +84,16 @@ export function registerMilestones(bb: BbPluginApi, shared: MilestonesShared) {
   releaseWhenArchived(bb, links, () => bb.realtime.publish(REALTIME_CHANNEL, { releasedAt: Date.now() }));
 
   /**
-   * Every repository a bb project here has as a remote, plus the extra ones,
-   * read again on each sync so a project added since is picked up.
+   * Every repository a bb project here has as a remote, plus the extra ones
+   * and the Dashboard's, read again on each sync so a project added since is
+   * picked up.
    */
   async function repositories(): Promise<string[]> {
     const { extraRepositories } = await settings.get();
     const slugs = loadedRepoSlugs(await toProjectCandidates(await bb.sdk.projects.list()));
     for (const extra of parseRepositorySlugs(extraRepositories)) slugs.add(extra);
+    const dashboard = await shared.dashboardRepository?.();
+    if (dashboard && ![...slugs].some((slug) => slug.toLowerCase() === dashboard.toLowerCase())) slugs.add(dashboard);
     return [...slugs].sort();
   }
 
