@@ -237,6 +237,12 @@ export function Fisheye({ threads, now, focusId, onFocus, zoom, onZoom, renderCh
     return () => window.removeEventListener("keydown", onKey);
   }, [ranked, effectiveFocus, zoom, onFocus, onZoom]);
 
+  // Clicking a row at Overview opens it as a chat at Cards; at Cards and Live it moves the chat there.
+  const openRow = (id: string) => {
+    onFocus(id);
+    if (zoom === "overview") onZoom("cards");
+  };
+
   // Ctrl or Cmd + wheel, and trackpad pinch, zoom one level per gesture; a plain wheel scrolls.
   // Listens without `passive` so it can stop the browser zooming the whole window.
   const root = useRef<HTMLDivElement>(null);
@@ -324,7 +330,7 @@ export function Fisheye({ threads, now, focusId, onFocus, zoom, onZoom, renderCh
               );
             return (
               <div key={item.thread.id} data-row={item.thread.id} style={{ ...style, height: item.size === "chat" ? (zoom === "live" ? "max(600px, calc(100vh - 110px))" : "max(560px, calc(100vh - 200px))") : undefined }}>
-                <Row item={item} now={now} onFocus={() => onFocus(item.thread.id)} chat={item.size === "chat" ? renderChat(item.thread) : null} />
+                <Row item={item} now={now} onFocus={() => openRow(item.thread.id)} chat={item.size === "chat" ? renderChat(item.thread) : null} />
               </div>
             );
           })}

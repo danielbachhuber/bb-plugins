@@ -14,7 +14,7 @@ The page puts every thread in one column, in bands: **Waiting on you** (the long
 
 ![Thread Commander at Cards zoom: the oldest question open as a chat with its goal and card count in the header, and the next waiting thread below it](screenshots/page--cards.png)
 
-The focused thread opens in place as bb's own chat, with its Impromptu UI cards above the composer, so you can reply without leaving the page. Rows near the focus show their last line; rows farther away shrink to one line, then fold into a count. A thread that needs you never folds. Click a row, or use the arrow keys, to move the focus. After you reply and the thread starts working, the focus moves to the next thread waiting on you. **Open ↗** opens the thread itself.
+The focused thread opens in place as bb's own chat, with its Impromptu UI cards above the composer, so you can reply without leaving the page. Rows near the focus show their last line; rows farther away shrink to one line, then fold into a count. A thread that needs you never folds. Click a row, or use the arrow keys, to move the focus; clicking a row at Overview also zooms to Cards. After you reply and the thread starts working, the focus moves to the next thread waiting on you. **Open ↗** opens the thread itself.
 
 ### Three zoom levels
 

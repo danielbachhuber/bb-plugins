@@ -24,9 +24,11 @@ function render(threads: ThreadView[], focusId: string | null, zoom: "overview" 
   host = document.createElement("div");
   document.body.append(host);
   const renderChat = vi.fn((t: ThreadView) => <div data-testid="chat">{t.id}</div>);
+  const onFocus = vi.fn();
+  const onZoom = vi.fn();
   const root = createRoot(host);
-  act(() => root.render(<Fisheye threads={threads} now={NOW} focusId={focusId} onFocus={() => {}} zoom={zoom} onZoom={() => {}} renderChat={renderChat} />));
-  return { host, renderChat, unmount: () => act(() => root.unmount()) };
+  act(() => root.render(<Fisheye threads={threads} now={NOW} focusId={focusId} onFocus={onFocus} zoom={zoom} onZoom={onZoom} renderChat={renderChat} />));
+  return { host, renderChat, onFocus, onZoom, unmount: () => act(() => root.unmount()) };
 }
 
 describe("Fisheye", () => {
@@ -48,6 +50,24 @@ describe("Fisheye", () => {
   it("focuses the top thread when none is chosen", () => {
     const { host, unmount } = render(threads, null, "cards");
     expect(host.querySelector("[data-testid=chat]")?.textContent).toBe("a");
+    unmount();
+  });
+
+  it("opens a clicked row at Cards from Overview", () => {
+    const { host, onFocus, onZoom, unmount } = render(threads, "b", "overview");
+    const row = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Thread c"));
+    act(() => row?.click());
+    expect(onFocus).toHaveBeenCalledWith("c");
+    expect(onZoom).toHaveBeenCalledWith("cards");
+    unmount();
+  });
+
+  it("keeps the zoom when a row is clicked at Live", () => {
+    const { host, onFocus, onZoom, unmount } = render(threads, "b", "live");
+    const row = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Thread a"));
+    act(() => row?.click());
+    expect(onFocus).toHaveBeenCalledWith("a");
+    expect(onZoom).not.toHaveBeenCalled();
     unmount();
   });
 
