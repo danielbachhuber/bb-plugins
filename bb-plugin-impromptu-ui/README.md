@@ -57,7 +57,7 @@ An agent sometimes asks the same question again under a new key, or does the wor
 
 ### Clear resolved cards
 
-Type `/clear-resolved-cards` in a thread, and the `clear-resolved-cards` skill runs `bb impromptu-ui clear-resolved`. Every card you already acted on or dismissed leaves that thread's views, and a view with nothing open left is hidden. A code review whose verdict is still open keeps its findings, since the verdict counts them. It reads and writes only the plugin's database, with no API calls.
+Type `/clear-resolved-cards` in a thread, and the `clear-resolved-cards` skill runs `bb impromptu-ui clear-resolved`. Every card you already acted on or dismissed leaves that thread's views, and a view with nothing open left is hidden. Before that, the agent checks each open card and marks it done if its work is already finished, such as a fix that landed in a later turn or a merged PR. On a branch, it checks the default branch too. A code review whose verdict is still open keeps its findings, since the verdict counts them. The command reads and writes only the plugin's database, with no API calls. The stale check makes one GitHub request for each open card that links a pull request or issue, and one `git fetch` on a branch.
 
 ### Refine Impromptu UI
 

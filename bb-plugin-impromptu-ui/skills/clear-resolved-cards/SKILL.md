@@ -1,11 +1,11 @@
 ---
 name: clear-resolved-cards
-description: Use when the user invokes /clear-resolved-cards, or asks to clear, tidy, or remove the Impromptu UI cards above the composer that have already been handled, such as "clear the done cards", "get rid of the resolved ones", or "only show what's still open".
+description: Use when the user invokes /clear-resolved-cards, or asks to clear, tidy, or remove the Impromptu UI cards above the composer that have already been handled, such as "clear the done cards", "get rid of the resolved ones", or "only show what's still open", or to clear cards that are stale because their work is already done, here or on the default branch.
 ---
 
 # Clear resolved cards
 
-Takes the cards the user has already acted on out of this thread's Impromptu UI views, so only the open ones stay above the composer.
+Takes the cards the user has already acted on, and the cards whose work is already done, out of this thread's Impromptu UI views, so only the open ones stay above the composer.
 
 ## Run it
 
@@ -24,7 +24,18 @@ It prints one line per view:
 - A view whose closing step is still open is left as it is, because its `{tally}` counts the other cards. Answer or dismiss the closing step first.
 - Plain rows in a list view have nothing to decide, so they stay.
 
-Tell the user in one line what was cleared and what is still open, from that output.
+## Clear stale cards too
+
+A card can still be open after its work is done: the fix landed in a later turn, another thread made the change, or the PR it asks about was merged or closed. Before running `clear-resolved`, check each open card against the current state of things:
+
+1. Run `bb impromptu-ui state` to list the open cards in each view.
+2. For each one, check whether what it asks for is already true. Read the file it would change, run `gh pr view` or `gh issue view` on what it links, or look for the commit that did it in `git log`.
+3. If this thread is on a branch other than the default branch, check the default branch as well, since the work may have landed there instead. Run `git fetch origin <default>`, then read the file with `git show origin/<default>:<path>` or search `git log origin/<default>` for the change. A card is stale if its work is on either one.
+4. Publish each view with stale cards again, from the same view file and under the same key, giving each stale card `"status": { "label": "<where it was done>", "tone": "success", "complete": true }`, such as "Done in a1b2c3d on main" or "PR merged". A card marked complete counts as resolved.
+
+Leave a card open when you can't tell whether it still applies, or when deciding it is the user's call, such as a design choice or a draft to approve. Only clear what you checked.
+
+Then run `clear-resolved` as above. Tell the user in one line what was cleared, which of those were stale and why, and what is still open.
 
 ## After clearing
 
