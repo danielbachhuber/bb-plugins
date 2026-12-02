@@ -142,3 +142,37 @@ export const MILESTONE_SWEEP_IMPORT: LegacyImport = {
   pluginId: "milestone-sweep",
   tables: [{ from: "threads", to: "milestone_threads", columns: ["repo", "number", "thread_id"] }],
 };
+
+/**
+ * Contributor Dashboard's whole mirror and how far its sync had got, so the
+ * page opens with what it had and only catches up, rather than backfilling
+ * two years of history against GitHub's hourly budget again.
+ */
+export const CONTRIBUTOR_DASHBOARD_IMPORT: LegacyImport = {
+  pluginId: "contributor-dashboard",
+  tables: [
+    { from: "pull_requests", to: "dashboard_pull_requests", columns: ["id", "repository", "number", "updated_at", "data"] },
+    { from: "pull_request_reviews", to: "dashboard_pull_request_reviews", columns: ["id", "pull_request_id", "data"] },
+    { from: "pull_request_timeline_items", to: "dashboard_pull_request_timeline_items", columns: ["id", "pull_request_id", "data"] },
+    {
+      from: "sync_state",
+      to: "dashboard_sync_state",
+      columns: [
+        "repository",
+        "high_water",
+        "backfill_cursor",
+        "backfill_done",
+        "synced_at",
+        "issue_high_water",
+        "issue_backfill_cursor",
+        "issue_backfill_done",
+      ],
+    },
+    { from: "issues", to: "dashboard_issues", columns: ["id", "repository", "number", "updated_at", "data"] },
+    { from: "issue_timeline_items", to: "dashboard_issue_timeline_items", columns: ["id", "issue_id", "data"] },
+    { from: "threads", to: "dashboard_threads", columns: ["repository", "kind", "number", "thread_id", "started_at"] },
+    { from: "releases", to: "dashboard_releases", columns: ["id", "repository", "created_at", "data"] },
+    { from: "teams", to: "dashboard_teams", columns: ["repository", "slug", "members"] },
+    { from: "milestones", to: "dashboard_milestones", columns: ["repository", "number", "data"] },
+  ],
+};

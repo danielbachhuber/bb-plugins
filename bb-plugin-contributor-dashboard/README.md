@@ -1,5 +1,10 @@
 # bb-plugin-contributor-dashboard
 
+**Retired.** This plugin is now the Dashboard page in
+[GH Context](../bb-plugin-gh-context), which copies its whole mirror on first
+start. Agents run `bb gh-context dashboard activity` in place of
+`bb contributor-dashboard activity`. This directory is kept for reference.
+
 A dashboard of how people contribute to one GitHub repository. A Contributor
 Dashboard page in the sidebar draws its sections from a local copy of the
 repository's pull requests, reviews, and issues.

@@ -8,10 +8,6 @@
       "source": "./bb-plugin-automation-palette"
     },
     {
-      "name": "contributor-dashboard",
-      "source": "./bb-plugin-contributor-dashboard"
-    },
-    {
       "name": "dev-bar",
       "source": "./bb-plugin-dev-bar"
     },

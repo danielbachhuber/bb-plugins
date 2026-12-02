@@ -202,4 +202,82 @@ export const MIGRATIONS = [
      thread_id TEXT NOT NULL,
      PRIMARY KEY (repo, number)
    )`,
+  // --- Dashboard ---
+  // A local mirror of one repository's pull requests, reviews, timelines,
+  // issues, releases, teams, and milestones, which the Dashboard page and
+  // `bb gh-context dashboard activity` read instead of asking GitHub.
+  `CREATE TABLE IF NOT EXISTS dashboard_pull_requests (
+     id TEXT PRIMARY KEY,
+     repository TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     updated_at TEXT NOT NULL,
+     data TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS dashboard_pull_requests_repository_updated_idx ON dashboard_pull_requests (repository, updated_at)`,
+  `CREATE TABLE IF NOT EXISTS dashboard_pull_request_reviews (
+     id TEXT PRIMARY KEY,
+     pull_request_id TEXT NOT NULL,
+     data TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS dashboard_pull_request_reviews_pr_idx ON dashboard_pull_request_reviews (pull_request_id)`,
+  `CREATE TABLE IF NOT EXISTS dashboard_pull_request_timeline_items (
+     id TEXT PRIMARY KEY,
+     pull_request_id TEXT NOT NULL,
+     data TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS dashboard_pull_request_timeline_items_pr_idx ON dashboard_pull_request_timeline_items (pull_request_id)`,
+  // How far each repository's sync has got: the newest change read, and the
+  // backfill's cursor, for pull requests and for issues.
+  `CREATE TABLE IF NOT EXISTS dashboard_sync_state (
+     repository TEXT PRIMARY KEY,
+     high_water TEXT,
+     backfill_cursor TEXT,
+     backfill_done INTEGER NOT NULL DEFAULT 0,
+     synced_at INTEGER,
+     issue_high_water TEXT,
+     issue_backfill_cursor TEXT,
+     issue_backfill_done INTEGER NOT NULL DEFAULT 0
+   )`,
+  `CREATE TABLE IF NOT EXISTS dashboard_issues (
+     id TEXT PRIMARY KEY,
+     repository TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     updated_at TEXT NOT NULL,
+     data TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS dashboard_issues_repository_updated_idx ON dashboard_issues (repository, updated_at)`,
+  `CREATE TABLE IF NOT EXISTS dashboard_issue_timeline_items (
+     id TEXT PRIMARY KEY,
+     issue_id TEXT NOT NULL,
+     data TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS dashboard_issue_timeline_items_issue_idx ON dashboard_issue_timeline_items (issue_id)`,
+  // The thread started from a dashboard row, until it is archived or deleted.
+  `CREATE TABLE IF NOT EXISTS dashboard_threads (
+     repository TEXT NOT NULL,
+     kind TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     thread_id TEXT NOT NULL,
+     started_at INTEGER NOT NULL,
+     PRIMARY KEY (repository, kind, number)
+   )`,
+  `CREATE TABLE IF NOT EXISTS dashboard_releases (
+     id TEXT PRIMARY KEY,
+     repository TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     data TEXT NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS dashboard_releases_repository_created_idx ON dashboard_releases (repository, created_at)`,
+  `CREATE TABLE IF NOT EXISTS dashboard_teams (
+     repository TEXT NOT NULL,
+     slug TEXT NOT NULL,
+     members TEXT NOT NULL,
+     PRIMARY KEY (repository, slug)
+   )`,
+  `CREATE TABLE IF NOT EXISTS dashboard_milestones (
+     repository TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     data TEXT NOT NULL,
+     PRIMARY KEY (repository, number)
+   )`,
 ];

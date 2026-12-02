@@ -1,3 +1,7 @@
+## Retired
+
+This plugin is now the Dashboard page in GH Context.
+
 ## What you get
 
 A **Contributor Dashboard** page in the sidebar about how people contribute to

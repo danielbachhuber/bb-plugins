@@ -34,7 +34,8 @@
     "reviews",
     "pull-requests",
     "issues",
-    "milestones"
+    "milestones",
+    "dashboard"
   ],
   "exclude": [
     "reviews/*.test.ts",
@@ -43,6 +44,9 @@
     "pull-requests/*.test.tsx",
     "issues/*.test.ts",
     "issues/*.test.tsx",
-    "milestones/*.test.ts"
+    "milestones/*.test.ts",
+    "dashboard/**/*.test.ts",
+    "dashboard/**/*.test.tsx",
+    "dashboard/*.test.ts"
   ]
 }

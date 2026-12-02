@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copies a retired sweep plugin's settings onto gh-context's prefixed keys,
+// Copies a retired plugin's settings onto gh-context's prefixed keys,
 // once, on a machine that had changed them. Only values that differ from the
 // old plugin's defaults are copied, so gh-context's own defaults stay in
 // charge of everything nobody chose.
@@ -51,6 +51,10 @@ const MAPS = {
     syncIntervalMinutes: "milestonesSyncIntervalMinutes",
     periodWeeks: "milestonesPeriodWeeks",
     extraRepositories: "milestonesExtraRepositories",
+    ghPath: "ghPath",
+  },
+  "contributor-dashboard": {
+    repository: "dashboardRepository",
     ghPath: "ghPath",
   },
 };

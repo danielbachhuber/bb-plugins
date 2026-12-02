@@ -1,6 +1,6 @@
 # GH Context
 
-GitHub in bb, in five places:
+GitHub in bb, in six places:
 
 - A banner above the composer that shows what a thread is about on GitHub: its
   pull request, its place in a stack, and who is reviewing it, the issues it
@@ -16,6 +16,9 @@ GitHub in bb, in five places:
   you and by board status, with a button to start a thread on each.
 - A **Milestones** page, with every open milestone in the repositories checked
   out here, how far along each is, and where each of its issues stands.
+- A **Dashboard** page charting how people contribute to one repository, from
+  a local mirror of its pull requests, reviews, issues, and releases, with a
+  page for each person and team.
 
 It is also the one record of which threads belong to which GitHub issues and
 pull requests, and all three pages use it directly.
@@ -138,6 +141,36 @@ in each milestone that has any, every **Milestones: sync interval** (30
 minutes by default). Milestone Sweep was a separate plugin before this page;
 on first start GH Context copies its record of the threads started from issue
 rows, once.
+
+## The Dashboard page
+
+How people contribute to the repository set in **Dashboard: repository**, over
+2 weeks, 6 weeks, 3 months, or a range you pick. It opens on a flow diagram of
+the delivery stages, with how many items wait in each and how long half take,
+then sections for milestones, issues, pull requests (with PR and review
+velocity), and releases. Clicking a person or team opens their page: a square
+per day for each kind of activity, their open assigned issues, and the pull
+requests and reviews they opened, gave, or are waiting on. Clicking the
+**Issues** or **Pull requests** heading lists every one open now, to filter
+and batch into one thread with a subthread each.
+
+Everything on the page reads a local mirror, so opening it or changing the
+period makes no GitHub request. The mirror syncs when the page opens and is
+more than 30 minutes old, and on **Refresh**, with GraphQL calls that page
+through what changed since the last sync, 50 at a time. A first sync
+backfills two years. Contributor Dashboard was a separate plugin before this
+page; on first start GH Context copies its whole mirror and sync progress,
+once, so it only catches up.
+
+## For agents
+
+```sh
+bb gh-context dashboard activity <login> --from YYYY-MM-DD --to YYYY-MM-DD --json
+```
+
+One person's pull requests, reviews given and received, review requests, and
+issues over a period, read from the Dashboard's mirror with no GitHub calls.
+The `gh-context-cli` skill tells agents how to read it.
 
 ## Which issues a thread is about
 
@@ -282,6 +315,7 @@ has not mounted, or has failed, keeps bb's.
 | Milestones: sync interval (minutes) | `30` | How often the Milestones page syncs |
 | Milestones: period (weeks) | `6` | How far back "added" and "closed" count |
 | Milestones: also list these repositories | blank | More `owner/name` repositories, comma or newline separated |
+| Dashboard: repository | blank | The repository the Dashboard page charts, as `owner/name` |
 | Reviews: sync interval (minutes) | `5` | How often the Reviews page sweeps |
 | Reviews: only show repositories checked out here | `on` | List only requests in repositories a bb project here has as a remote |
 | Reviews: also show these repositories | blank | Comma or newline separated `owner/name`, listed even without a checkout |
@@ -345,6 +379,9 @@ display-only.
 | `issue-list.stories.tsx` | The Issues page's states |
 | `milestones/` | The Milestones page: its sync, summaries, store, RPC methods (`milestones.*`), and pages |
 | `milestone-list.stories.tsx` | The Milestones page and a milestone's page |
+| `dashboard/` | The Dashboard page: its mirror and sync, the calculations behind each chart, its CLI command, RPC methods (`dashboard.*`), and components |
+| `dashboard.stories.tsx`, `person-finder.stories.tsx`, `velocity-section.stories.tsx` | The Dashboard page's states |
+| `skills/gh-context-cli/` | The skill for `bb gh-context dashboard activity` |
 | `reviews/` | The Reviews page: its sweep, ordering, store, RPC methods (`reviews.*`), and panel |
 | `review-list.stories.tsx` | The Reviews page's states |
 

@@ -288,3 +288,20 @@ describe("background scan", () => {
     });
   });
 });
+
+describe("the dashboard", () => {
+  it("serves its methods and answers bb gh-context dashboard activity", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "gh-context" });
+    await plugin(bb);
+
+    expect(harness.registrations.rpcMethods).toEqual(
+      expect.arrayContaining(["dashboard.people_activity", "dashboard.sync_status"]),
+    );
+    // No repository is set, so the command says how to set one.
+    const result = await harness.behavior.runCli(
+      ["dashboard", "activity", "hubber", "--from", "2026-10-01", "--to", "2026-10-31", "--json"],
+    );
+    expect(result.exitCode).not.toBe(0);
+    expect(JSON.parse(result.stdout).error.code).toBe("not_configured");
+  });
+});
