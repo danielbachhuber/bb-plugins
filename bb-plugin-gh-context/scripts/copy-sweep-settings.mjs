@@ -19,6 +19,18 @@ const MAPS = {
     permissionMode: "reviewsPermissionMode",
     providerId: "reviewsProviderId",
   },
+  "pr-sweep": {
+    syncIntervalMinutes: "pullRequestsSyncIntervalMinutes",
+    staleAfterDays: "pullRequestsStaleAfterDays",
+    ghPath: "ghPath",
+    filterToProjects: "pullRequestsFilterToProjects",
+    extraRepositories: "pullRequestsExtraRepositories",
+    reviewerOptionalRepositories: "pullRequestsReviewerOptionalRepositories",
+    modelByAction: "pullRequestsModelByAction",
+    permissionMode: "pullRequestsPermissionMode",
+    providerId: "pullRequestsProviderId",
+    adoptHandStartedThreads: "pullRequestsAdoptHandStartedThreads",
+  },
 };
 
 const [pluginId, ...flags] = process.argv.slice(2);

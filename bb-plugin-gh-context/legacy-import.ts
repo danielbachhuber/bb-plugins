@@ -115,3 +115,13 @@ export const REVIEW_SWEEP_IMPORT: LegacyImport = {
     { from: "review_snoozes", to: "review_snoozes", columns: ["repo", "number", "until", "snoozed_at"] },
   ],
 };
+
+/** PR Sweep's notes, seen counts, and dismissed checks. */
+export const PR_SWEEP_IMPORT: LegacyImport = {
+  pluginId: "pr-sweep",
+  tables: [
+    { from: "notes", to: "pull_request_notes", columns: ["repo", "number", "body", "updated_at"] },
+    { from: "seen", to: "pull_request_seen", columns: ["repo", "number", "comments", "seen_at"] },
+    { from: "dismissals", to: "pull_request_dismissals", columns: ["repo", "number", "fingerprint", "dismissed_at"] },
+  ],
+};

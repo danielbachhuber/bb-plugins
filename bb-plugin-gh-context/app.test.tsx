@@ -56,7 +56,7 @@ describe("registration", () => {
     expect(customization.banners?.map((banner) => [banner.id, banner.chrome])).toEqual([
       ["context", "bare"],
     ]);
-    expect(app.contentScripts.map((script) => script.id)).toEqual(["hide-default-banner", "nav-badge-red"]);
+    expect(app.contentScripts.map((script) => script.id)).toEqual(["hide-default-banner", "nav-badge-red", "hide-fixed-environment-pickers"]);
   });
 });
 

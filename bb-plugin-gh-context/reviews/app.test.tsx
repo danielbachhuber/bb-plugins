@@ -6,6 +6,9 @@ import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 const app = await loadPluginApp(() => import("../app.js"));
 
+/** gh-context registers a nav panel per page; these tests are about Reviews. */
+const reviewsPanel = () => app.navPanels.find((panel) => panel.path === "reviews")!;
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -80,7 +83,7 @@ afterEach(() => {
 function render(result: Record<string, unknown>, extraRpc: Record<string, unknown> = {}) {
   const { harvest, ...rows } = result;
   const slot = renderSlot(
-    app.navPanels[0]!,
+    reviewsPanel(),
     { subPath: "" },
     {
       rpc: {
@@ -112,9 +115,8 @@ function titles(slot: Slot): string[] {
 }
 
 describe("panel", () => {
-  it("registers one nav panel", () => {
-    expect(app.navPanels).toHaveLength(1);
-    expect(app.navPanels[0]!.path).toBe("reviews");
+  it("registers the Reviews nav panel", () => {
+    expect(app.navPanels.map((panel) => panel.path)).toContain("reviews");
   });
 
   it("lists a requested review, linked out to GitHub", async () => {
@@ -719,7 +721,7 @@ describe("navigation badge", () => {
   const listRows = vi.fn();
 
   function renderBadge(result: Record<string, unknown>) {
-    const useBadge = app.navPanels[0]!.experimental_useBadge!;
+    const useBadge = reviewsPanel().experimental_useBadge!;
     const Badge = () => <span data-testid="badge">{JSON.stringify(useBadge())}</span>;
     listRows.mockReset().mockReturnValue(result);
     const slot = renderSlot({ component: Badge }, { subPath: "" }, { rpc: { "reviews.listRows": listRows } });
@@ -792,7 +794,7 @@ describe("harvest", () => {
 describe("sync header", () => {
   function renderHeader(result: Record<string, unknown>, extraRpc: Record<string, unknown> = {}) {
     const slot = renderSlot(
-      { component: app.navPanels[0]!.headerContent! },
+      { component: reviewsPanel().headerContent! },
       { subPath: "" },
       { rpc: { "reviews.listRows": () => result, "reviews.refresh": () => ({ ok: true, error: null }), ...extraRpc } },
     );

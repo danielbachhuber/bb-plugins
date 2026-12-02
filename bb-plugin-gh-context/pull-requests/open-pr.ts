@@ -1,0 +1,193 @@
+import { REPO_SLUG_PATTERN, type GhRunner } from "@danielb/gh-shared/gh";
+import { parseRemoteSlug } from "./spawn-target.js";
+
+/** What the form needs back to confirm before it opens anything. */
+export interface ResolvedPullRequest {
+  repo: string;
+  number: number;
+  title: string;
+  headRef: string;
+  /** The branch it merges into, which a thread on it diffs against. */
+  baseRef: string;
+  url: string;
+  isDraft: boolean;
+  /**
+   * The repository the branch actually lives in. `null` once the fork it came
+   * from has been deleted, which GitHub allows while the pull request stays
+   * open.
+   */
+  headRepo: string | null;
+  /** True when the branch lives in a fork rather than in `repo` itself. */
+  isFork: boolean;
+  /** False when the author has not allowed maintainer edits to the branch. */
+  maintainerCanModify: boolean;
+}
+
+/**
+ * How to get the pull request's branch into a worktree.
+ *
+ * A fork needs a different fetch and a different push target, and both have to
+ * be decided from the pull request rather than discovered when git fails, so
+ * the decision is a value the caller can test.
+ */
+export type WorktreePlan =
+  | {
+      kind: "origin";
+      branch: string;
+      /** A remote name or URL for the pull request's base repository. */
+      fetchFrom: string;
+    }
+  | {
+      kind: "fork";
+      branch: string;
+      /** A remote name or URL for the pull request's base repository. */
+      fetchFrom: string;
+      /** `refs/pull/<n>/head` on the base repository. */
+      prRef: string;
+      /** A remote name or URL for the fork, or `null` when the fork has gone. */
+      pushTo: string | null;
+      repo: string;
+      number: number;
+    };
+
+/**
+ * The worktree's path, beside the checkout rather than inside it.
+ *
+ * bb does not clean up an unmanaged worktree, so the name has to say what it
+ * is months later. `<checkout>-pr-<number>` matches the sibling directories
+ * already in use.
+ */
+export function worktreePath(projectPath: string, number: number): string {
+  return `${projectPath.replace(/\/+$/, "")}-pr-${number}`;
+}
+
+/**
+ * The worktree holding a branch, read from `git worktree list --porcelain`, or
+ * null when none does.
+ *
+ * A branch can be checked out in only one worktree, so this decides before
+ * anything is created whether a thread can start on the pull request's own
+ * branch.
+ */
+export function branchHolder(porcelain: string, branch: string): string | null {
+  for (const block of porcelain.split(/\n\s*\n/)) {
+    const lines = block.split("\n").map((line) => line.trim());
+    const path = lines.find((line) => line.startsWith("worktree "))?.slice("worktree ".length);
+    if (path && lines.includes(`branch refs/heads/${branch}`)) return path;
+  }
+  return null;
+}
+
+/**
+ * The checkout a worktree made by {@link worktreePath} belongs to, among the
+ * given project paths, or null when the path is not one of ours.
+ */
+export function checkoutForWorktree(path: string, projectPaths: readonly string[]): string | null {
+  const match = /^(.*)-pr-\d+$/.exec(path.replace(/\/+$/, ""));
+  if (!match) return null;
+  return projectPaths.find((candidate) => candidate.replace(/\/+$/, "") === match[1]) ?? null;
+}
+
+/**
+ * The plan for a pull request, given the checkout's remotes.
+ *
+ * The local branch is named after the pull request's own branch even for a
+ * fork. That is not cosmetic: `git push` refuses a branch whose upstream has a
+ * different name, and `gh pr view` — which is how bb resolves a thread's pull
+ * request — looks the pull request up by the local branch name.
+ */
+export function worktreePlan(
+  pr: ResolvedPullRequest,
+  remotes: { name: string; url: string }[],
+): WorktreePlan {
+  // The base repository is not always origin: a checkout cloned from a fork
+  // keeps the fork as origin and the base repository as another remote, and
+  // `refs/pull/<n>/head` exists only on the base.
+  const fetchFrom = pushTargetForRepo(remotes, pr.repo)!;
+  if (!pr.isFork) return { kind: "origin", branch: pr.headRef, fetchFrom };
+  return {
+    kind: "fork",
+    branch: pr.headRef,
+    fetchFrom,
+    prRef: `refs/pull/${pr.number}/head`,
+    pushTo: pushTargetForRepo(remotes, pr.headRepo),
+    repo: pr.repo,
+    number: pr.number,
+  };
+}
+
+/**
+ * Where a push to the fork should go.
+ *
+ * A remote already pointing at the fork wins over the URL: this checkout keeps
+ * ssh remotes for the forks it works with, and those carry whatever
+ * per-remote configuration they were set up with.
+ */
+export function pushTargetForRepo(
+  remotes: { name: string; url: string }[],
+  repo: string | null,
+): string | null {
+  if (!repo) return null;
+  const match = remotes.find(
+    (remote) => parseRemoteSlug(remote.url)?.toLowerCase() === repo.toLowerCase(),
+  );
+  return match ? match.name : `https://github.com/${repo}.git`;
+}
+
+export async function resolvePullRequest(
+  gh: GhRunner,
+  repo: string,
+  number: number,
+): Promise<ResolvedPullRequest> {
+  if (!REPO_SLUG_PATTERN.test(repo)) throw new Error(`Invalid repository: ${repo}`);
+
+  const raw = await gh.run([
+    "pr", "view", String(number),
+    "--repo", repo,
+    "--json",
+    "number,title,url,headRefName,baseRefName,isDraft,isCrossRepository,headRepository,headRepositoryOwner,maintainerCanModify",
+  ]);
+  const pr = JSON.parse(raw) as {
+    number: number;
+    title: string;
+    url: string;
+    headRefName: string;
+    baseRefName: string;
+    isDraft: boolean;
+    isCrossRepository?: boolean;
+    headRepository?: { name?: string } | null;
+    headRepositoryOwner?: { login?: string } | null;
+    maintainerCanModify?: boolean;
+  };
+
+  // `headRepository` is only ever the bare name, so the owner has to be joined
+  // back on to make a slug. Both go missing when the fork is deleted.
+  const owner = pr.headRepositoryOwner?.login;
+  const name = pr.headRepository?.name;
+  const headRepo = owner && name ? `${owner}/${name}` : null;
+
+  return {
+    repo,
+    number: pr.number,
+    title: pr.title,
+    headRef: pr.headRefName,
+    baseRef: pr.baseRefName,
+    url: pr.url,
+    isDraft: pr.isDraft,
+    headRepo: pr.isCrossRepository ? headRepo : repo,
+    isFork: pr.isCrossRepository === true,
+    maintainerCanModify: pr.maintainerCanModify !== false,
+  };
+}
+
+/** What a push from a worktree on a fork's branch will do, or null for no fork. */
+export function forkNote(pr: ResolvedPullRequest): string | null {
+  if (!pr.isFork) return null;
+  if (!pr.headRepo) {
+    return "The branch came from a fork that has since been deleted, so there is nowhere to push. Treat this as read-only and say so rather than working around it.";
+  }
+  if (!pr.maintainerCanModify) {
+    return `The branch lives on the fork \`${pr.headRepo}\`, and its author has not allowed maintainer edits, so a push will be rejected. Say so rather than working around it.`;
+  }
+  return `The branch lives on the fork \`${pr.headRepo}\`, and this worktree is configured to push there, so \`git push\` still updates the pull request.`;
+}

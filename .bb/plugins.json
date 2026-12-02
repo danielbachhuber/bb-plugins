@@ -60,10 +60,6 @@
       "source": "./bb-plugin-plugin-shelf"
     },
     {
-      "name": "pr-sweep",
-      "source": "./bb-plugin-pr-sweep"
-    },
-    {
       "name": "presentations",
       "source": "./bb-plugin-presentations"
     },

@@ -1,5 +1,9 @@
 # bb-plugin-pr-sweep
 
+**Retired.** This plugin is now the Pull requests page in
+[GH Context](../bb-plugin-gh-context), which copies its notes, seen counts,
+and dismissed checks on first start. This directory is kept for reference.
+
 A bb sidebar panel listing every open pull request you authored, across all
 repositories, in one list, newest first, with the ones being worked on pinned
 at the top and the ones waiting on someone else closed to one line at the

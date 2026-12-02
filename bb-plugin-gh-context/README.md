@@ -1,19 +1,21 @@
 # GH Context
 
-GitHub in bb, in two places:
+GitHub in bb, in three places:
 
 - A banner above the composer that shows what a thread is about on GitHub: its
   pull request, its place in a stack, and who is reviewing it, the issues it
   works on, its committed or uncommitted changes, a merge button, and a
   Harvest timer. It takes the place of bb's own prompt context banner, which
   it hides.
-- A **Reviews** page in bb's navigation, listing every open pull request
-  waiting on a review from you, with a button to start a review thread for
-  each.
+- A **Pull requests** page in bb's navigation, listing every open pull
+  request you authored, flagged with what needs you, with a button to start a
+  thread on each.
+- A **Reviews** page, listing every open pull request waiting on a review
+  from you, with a button to start a review thread for each.
 
 It is also the one record of which threads belong to which GitHub issues and
-pull requests. The Reviews page uses it directly, and PR Sweep and Issue Sweep
-read and write their thread links through it.
+pull requests. Both pages use it directly, and Issue Sweep reads and writes
+its thread links through it.
 
 ## Install on a new machine
 
@@ -32,6 +34,35 @@ bb plugin install . --yes
   timer started there is recorded against the first linked issue assigned to
   you, which is the work being billed; without one, against the pull request,
   and without that, the first linked issue.
+
+## The Pull requests page
+
+One list of every open pull request you authored in the repositories checked
+out here, newest first. Rows with a thread are pinned to the top, and rows
+waiting on someone else close to one line at the bottom. Each row carries
+flags for what needs you: a merge conflict, failing or cancelled CI, reviewer
+feedback, a blocked merge, no reviewer, or ready to merge. A run of summary
+squares above the list counts the rows that need you, are ready to merge, are
+being worked on, are drafts, or are waiting.
+
+**Start thread** opens bb's composer under the row, with a chip for each skill
+the flags call for, such as `resolve-merge-conflicts`, and runs the thread in
+a worktree on the pull request's own branch. A thread started by hand whose
+first prompt links one of these pull requests is adopted and given the row's
+title, unless **Pull requests: adopt threads started by hand** is off. Each
+row also has a local note, new comment counts, the review comments a click
+away, and **Dismiss** for failing checks you cannot fix, until the next push.
+The page's icon shows how many rows need you, in red.
+
+Each sweep makes one GitHub search for the repositories you have open pull
+requests in, one GraphQL query per repository, one for comment thread counts,
+and one for stacks, every **Sync interval** (5 minutes by default) and on
+**Refresh**.
+
+PR Sweep was a separate plugin before this page. On first start GH Context
+copies its notes, seen counts, and dismissed checks, once.
+`node scripts/copy-sweep-settings.mjs pr-sweep` copies any of its settings you
+had changed.
 
 ## The Reviews page
 
@@ -178,6 +209,15 @@ has not mounted, or has failed, keeps bb's.
 | --- | --- | --- |
 | Path to the gh CLI | `gh` | Which `gh` to run |
 | Hide bb's own banner | `on` | Whether bb's prompt context banner is hidden where this one is drawn |
+| Pull requests: sync interval (minutes) | `5` | How often the Pull requests page sweeps |
+| Pull requests: stale after (days) | `3` | How long a pull request awaiting review may sit untouched before it is flagged |
+| Pull requests: only sweep repositories checked out here | `on` | Sweep only repositories a bb project here has as a remote |
+| Pull requests: also sweep these repositories | blank | Comma or newline separated `owner/name`, swept even without a checkout |
+| Pull requests: repositories that do not need a reviewer | blank | Never flag "no reviewer" in these |
+| Pull requests: model by action | blank | JSON keyed by flag, such as `{"conflict": "claude-sonnet-5"}` |
+| Pull requests: permission mode for spawned threads | `full` | `full` lets a thread push its fix |
+| Pull requests: provider for spawned threads | `claude-code` | The prompts use Claude Code skills |
+| Pull requests: adopt threads started by hand | `on` | Link and retitle composer threads that name one of your pull requests |
 | Reviews: sync interval (minutes) | `5` | How often the Reviews page sweeps |
 | Reviews: only show repositories checked out here | `on` | List only requests in repositories a bb project here has as a remote |
 | Reviews: also show these repositories | blank | Comma or newline separated `owner/name`, listed even without a checkout |
@@ -188,9 +228,10 @@ has not mounted, or has failed, keeps bb's.
 
 ## For the sweeps
 
-The Reviews page reads and writes links in-process, recorded as
-`spawned:review-sweep` so threads started before it moved here still count.
-For the sweeps that are still separate plugins,
+The Pull requests and Reviews pages read and write links in-process, recorded
+as `spawned:pr-sweep`, `adopted:pr-sweep`, and `spawned:review-sweep`, so
+threads started before they moved here still count. For Issue Sweep, which is
+still a separate plugin,
 `bb-plugin-gh-context/links` is a bridge over bb's plugin RPC:
 
 ```ts
@@ -219,7 +260,7 @@ display-only.
 | Path | What it holds |
 | --- | --- |
 | `context/rules.ts` | The three linking rules, as pure functions over prompt text and pull request data |
-| `migrations.ts` | Every table, for the banner and the Reviews page, in one append-only list |
+| `migrations.ts` | Every table, for the banner and both pages, in one append-only list |
 | `legacy-import.ts` | Copies a retired sweep plugin's notes and seen counts in, once |
 | `context/store.ts` | `thread_links` and `prompt_scan` |
 | `context/local-links.ts` | The links bridge for a page that runs inside this plugin |
@@ -234,6 +275,8 @@ display-only.
 | `server.ts` | Assembles a thread's context, scans prompts, and serves the links |
 | `app.tsx` | Loads the context and registers the banner and the content script |
 | `banner.stories.tsx` | bb's banner and this one side by side, and one row per state |
+| `pull-requests/` | The Pull requests page: its sweep, flags, worktrees, store, RPC methods (`pullRequests.*`), and panel |
+| `pr-list.stories.tsx` | The Pull requests page's states |
 | `reviews/` | The Reviews page: its sweep, ordering, store, RPC methods (`reviews.*`), and panel |
 | `review-list.stories.tsx` | The Reviews page's states |
 

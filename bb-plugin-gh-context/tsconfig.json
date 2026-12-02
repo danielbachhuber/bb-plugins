@@ -31,10 +31,13 @@
     "hooks",
     "migrations.ts",
     "legacy-import.ts",
-    "reviews"
+    "reviews",
+    "pull-requests"
   ],
   "exclude": [
     "reviews/*.test.ts",
-    "reviews/*.test.tsx"
+    "reviews/*.test.tsx",
+    "pull-requests/*.test.ts",
+    "pull-requests/*.test.tsx"
   ]
 }

@@ -42,7 +42,7 @@ function slotStack(position: number) {
 }
 
 export default {
-  title: "review-sweep/Review list",
+  title: "gh-context/Review list",
 };
 
 /** The real clock, so the synced-ago label in the title bar agrees with the ages. */

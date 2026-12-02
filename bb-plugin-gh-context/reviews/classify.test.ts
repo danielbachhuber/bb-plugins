@@ -309,7 +309,7 @@ describe("a request the viewer has already answered", () => {
       timelineItems: {
         nodes: [
           requested("2026-01-02T00:00:00Z", { login: VIEWER }),
-          requested("2026-01-03T00:00:00Z", { slug: "psi-committers" }),
+          requested("2026-01-03T00:00:00Z", { slug: "widget-reviewers" }),
         ],
       },
       reviews: { nodes: [review("2026-01-02T12:00:00Z", VIEWER)] },
@@ -342,7 +342,7 @@ describe("a request the viewer has already answered", () => {
 
   it("drops it when the viewer reviewed a team-only request", () => {
     const node = pr({
-      timelineItems: { nodes: [requested("2026-01-02T00:00:00Z", { slug: "psi-committers" })] },
+      timelineItems: { nodes: [requested("2026-01-02T00:00:00Z", { slug: "widget-reviewers" })] },
       reviews: { nodes: [review("2026-01-03T00:00:00Z", VIEWER)] },
     });
     expect(classifyOne(node, VIEWER)).toBeNull();

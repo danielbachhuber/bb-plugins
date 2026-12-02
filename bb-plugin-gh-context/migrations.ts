@@ -82,4 +82,49 @@ export const MIGRATIONS = [
      imported_at INTEGER NOT NULL,
      copied INTEGER NOT NULL
    )`,
+  // --- Pull requests ---
+  // The last sweep's open pull requests you authored, one repository's rows
+  // replaced at a time.
+  `CREATE TABLE IF NOT EXISTS pull_request_rows (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     payload TEXT NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // When the pull requests last swept, which repositories failed and why,
+  // and what the project filter dropped, so the page can explain itself.
+  `CREATE TABLE IF NOT EXISTS pull_request_meta (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     swept_at INTEGER,
+     failed_repos TEXT NOT NULL DEFAULT '[]',
+     failure_reasons TEXT NOT NULL DEFAULT '{}',
+     skipped_repos TEXT NOT NULL DEFAULT '[]',
+     truncated INTEGER NOT NULL DEFAULT 0,
+     last_error TEXT
+   )`,
+  // The local next-step note on a pull request. Never sent to GitHub.
+  `CREATE TABLE IF NOT EXISTS pull_request_notes (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     body TEXT NOT NULL,
+     updated_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // The comment count when a pull request was last opened from the page.
+  `CREATE TABLE IF NOT EXISTS pull_request_seen (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     comments INTEGER NOT NULL,
+     seen_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // Failing checks you dismissed, as the head commit and the failing check
+  // names, so a new push or a different failure no longer matches.
+  `CREATE TABLE IF NOT EXISTS pull_request_dismissals (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     fingerprint TEXT NOT NULL,
+     dismissed_at INTEGER NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
 ];
