@@ -175,4 +175,31 @@ export const MIGRATIONS = [
      moved_at INTEGER NOT NULL,
      PRIMARY KEY (repo, number)
    )`,
+  // --- Milestones ---
+  // Each open milestone with its issues, replaced a repository at a time.
+  `CREATE TABLE IF NOT EXISTS milestone_rows (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     payload TEXT NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
+  // One row per repository the last sync covered, including those with no
+  // open milestones, so the page can say which those are.
+  `CREATE TABLE IF NOT EXISTS milestone_repositories (
+     repo TEXT PRIMARY KEY,
+     error TEXT
+   )`,
+  `CREATE TABLE IF NOT EXISTS milestone_meta (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     synced_at INTEGER,
+     last_error TEXT
+   )`,
+  // The thread started from an issue's row on a milestone's page. The
+  // repository is stored lower case, since GitHub's spelling can change.
+  `CREATE TABLE IF NOT EXISTS milestone_threads (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     thread_id TEXT NOT NULL,
+     PRIMARY KEY (repo, number)
+   )`,
 ];

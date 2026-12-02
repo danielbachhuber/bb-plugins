@@ -682,9 +682,11 @@ needs no new sync.
 - **GitHub** (`github`), bundled with bb, browses a repository's issues and
   pull requests. It lists what is open now; Contributor Dashboard charts
   review activity over time.
-- **Review Sweep** (`review-sweep`), in this repository, lists the pull
-  requests waiting on your review. Contributor Dashboard counts everyone's
-  reviews rather than queueing yours.
+- **GH Context** (`gh-context`), in this repository, has a Reviews page
+  listing the pull requests waiting on your review, and a Milestones page with
+  the same milestone table and page for every repository checked out here.
+  Contributor Dashboard counts everyone's reviews rather than queueing yours,
+  and reads its own mirror of one repository.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 # GH Context
 
-GitHub in bb, in four places:
+GitHub in bb, in five places:
 
 - A banner above the composer that shows what a thread is about on GitHub: its
   pull request, its place in a stack, and who is reviewing it, the issues it
@@ -14,6 +14,8 @@ GitHub in bb, in four places:
   from you, with a button to start a review thread for each.
 - An **Issues** page, listing every open issue assigned to you by what needs
   you and by board status, with a button to start a thread on each.
+- A **Milestones** page, with every open milestone in the repositories checked
+  out here, how far along each is, and where each of its issues stands.
 
 It is also the one record of which threads belong to which GitHub issues and
 pull requests, and all three pages use it directly.
@@ -120,6 +122,22 @@ Issue Sweep was a separate plugin before this page. On first start GH Context
 copies its notes, holds, seen counts, and record of board moves, once.
 `node scripts/copy-sweep-settings.mjs issue-sweep` copies any of its settings
 you had changed.
+
+## The Milestones page
+
+Each repository with open milestones gets a table, due soonest first. A row
+shows the due date, in amber when close and red when late, a bar of how much
+is closed, the open and unassigned counts, and how many issues were added and
+closed over **Milestones: period (weeks)**. Clicking a row opens the
+milestone: a strip of where its issues stand, a week-by-week chart since it
+was created, and its open issues grouped from **Approved** down to **Nobody
+assigned**. Each issue has **Start a thread** and **Copy link**.
+
+Each sync makes one GraphQL call per repository, plus one per hundred issues
+in each milestone that has any, every **Milestones: sync interval** (30
+minutes by default). Milestone Sweep was a separate plugin before this page;
+on first start GH Context copies its record of the threads started from issue
+rows, once.
 
 ## Which issues a thread is about
 
@@ -261,6 +279,9 @@ has not mounted, or has failed, keeps bb's.
 | Issues: board status when a thread starts | `In Progress` | Blank turns the move off |
 | Issues: board status when a closing pull request opens | `In Review` | Blank turns the move off |
 | Issues: adopt threads started by hand | `on` | Link, move, and retitle composer threads that name one of your issues |
+| Milestones: sync interval (minutes) | `30` | How often the Milestones page syncs |
+| Milestones: period (weeks) | `6` | How far back "added" and "closed" count |
+| Milestones: also list these repositories | blank | More `owner/name` repositories, comma or newline separated |
 | Reviews: sync interval (minutes) | `5` | How often the Reviews page sweeps |
 | Reviews: only show repositories checked out here | `on` | List only requests in repositories a bb project here has as a remote |
 | Reviews: also show these repositories | blank | Comma or newline separated `owner/name`, listed even without a checkout |
@@ -322,6 +343,8 @@ display-only.
 | `pr-list.stories.tsx` | The Pull requests page's states |
 | `issues/` | The Issues page: its sweep, board moves, store, RPC methods (`issues.*`), and panel |
 | `issue-list.stories.tsx` | The Issues page's states |
+| `milestones/` | The Milestones page: its sync, summaries, store, RPC methods (`milestones.*`), and pages |
+| `milestone-list.stories.tsx` | The Milestones page and a milestone's page |
 | `reviews/` | The Reviews page: its sweep, ordering, store, RPC methods (`reviews.*`), and panel |
 | `review-list.stories.tsx` | The Reviews page's states |
 

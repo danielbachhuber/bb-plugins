@@ -24,8 +24,14 @@ import {
   type IssueRef,
 } from "./context/rules.js";
 import { MIGRATIONS, createStore, type DatabaseLike } from "./context/store.js";
-import { ISSUE_SWEEP_IMPORT, PR_SWEEP_IMPORT, REVIEW_SWEEP_IMPORT, importLegacyDatabase, type ImportDatabase } from "./legacy-import.js";
+import {
+  ISSUE_SWEEP_IMPORT,
+  MILESTONE_SWEEP_IMPORT,
+  PR_SWEEP_IMPORT,
+  REVIEW_SWEEP_IMPORT,
+  importLegacyDatabase, type ImportDatabase } from "./legacy-import.js";
 import { registerIssues } from "./issues/register.js";
+import { registerMilestones } from "./milestones/register.js";
 import { registerPullRequests } from "./pull-requests/register.js";
 import { registerReviews } from "./reviews/register.js";
 
@@ -80,7 +86,7 @@ export default async function plugin(bb: BbPluginApi) {
   const harvest = createHarvestBridge(bb);
 
   // What the retired sweep plugins knew about you, copied in once.
-  for (const spec of [REVIEW_SWEEP_IMPORT, PR_SWEEP_IMPORT, ISSUE_SWEEP_IMPORT]) {
+  for (const spec of [REVIEW_SWEEP_IMPORT, PR_SWEEP_IMPORT, ISSUE_SWEEP_IMPORT, MILESTONE_SWEEP_IMPORT]) {
     try {
       const outcome = importLegacyDatabase(db as unknown as ImportDatabase, spec, Date.now());
       if (outcome.status === "imported") {
@@ -522,6 +528,7 @@ export default async function plugin(bb: BbPluginApi) {
   registerReviews(bb, shared);
   registerPullRequests(bb, shared);
   registerIssues(bb, shared);
+  registerMilestones(bb, shared);
 
   // A turn ending is when commits land and pull requests open, and bb has no
   // event for either, so that is when every banner on the thread looks again.

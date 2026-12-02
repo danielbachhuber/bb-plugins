@@ -17,6 +17,7 @@ import { harvestItem } from "./context/harvest-item";
 import * as hideDefaultBanner from "./context/hide";
 import { navBadgeRedContentScript } from "@danielbachhuber/bb-plugin-component-library/nav-badge";
 import { registerIssuesApp } from "./issues/app";
+import { registerMilestonesApp } from "./milestones/app";
 import { registerPullRequestsApp } from "./pull-requests/app";
 import { registerReviewsApp } from "./reviews/app";
 
@@ -211,4 +212,5 @@ export default definePluginApp((app) => {
   registerPullRequestsApp(app);
   registerReviewsApp(app);
   registerIssuesApp(app);
+  registerMilestonesApp(app);
 });

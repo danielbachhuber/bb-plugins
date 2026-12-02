@@ -136,3 +136,9 @@ export const ISSUE_SWEEP_IMPORT: LegacyImport = {
     { from: "status_moves", to: "issue_status_moves", columns: ["repo", "number", "moved_at"] },
   ],
 };
+
+/** Milestone Sweep's record of the threads started from an issue's row. */
+export const MILESTONE_SWEEP_IMPORT: LegacyImport = {
+  pluginId: "milestone-sweep",
+  tables: [{ from: "threads", to: "milestone_threads", columns: ["repo", "number", "thread_id"] }],
+};

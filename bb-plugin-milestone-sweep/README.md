@@ -1,5 +1,9 @@
 # Milestone Sweep
 
+**Retired.** This plugin is now the Milestones page in
+[GH Context](../bb-plugin-gh-context), which copies its thread records on
+first start. This directory is kept for reference.
+
 Every open GitHub milestone in the repositories checked out here: how far along each is, and where each of its issues stands.
 
 ![The Milestones page: two repositories, each with a table of its open milestones showing the due date, a progress bar, open and unassigned counts, what was added and closed over six weeks, and a small trend chart](screenshots/page--milestones.png)

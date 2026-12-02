@@ -9,9 +9,12 @@
   },
   "bb": {
     "name": "GH Context",
-    "description": "Shows each thread's pull request, issues, and Harvest timer above the composer, with pages for your pull requests, reviews, and issues.",
+    "description": "GitHub in bb: each thread's pull request and issues above the composer, and pages for your pull requests, reviews, issues, and milestones.",
     "branding": {
-      "icon": "Github"
+      "icon": "Github",
+      "experimental_icons": {
+        "milestone": "./icons/milestone.svg"
+      }
     },
     "server": "./server.ts",
     "app": "./app.tsx"

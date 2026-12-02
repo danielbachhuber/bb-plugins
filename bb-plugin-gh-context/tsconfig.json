@@ -33,7 +33,8 @@
     "legacy-import.ts",
     "reviews",
     "pull-requests",
-    "issues"
+    "issues",
+    "milestones"
   ],
   "exclude": [
     "reviews/*.test.ts",
@@ -41,6 +42,7 @@
     "pull-requests/*.test.ts",
     "pull-requests/*.test.tsx",
     "issues/*.test.ts",
-    "issues/*.test.tsx"
+    "issues/*.test.tsx",
+    "milestones/*.test.ts"
   ]
 }

@@ -237,3 +237,10 @@ describe("reviewers", () => {
     expect(unknown.queryByRole("img", { name: /reviewers/i })).toBeNull();
   });
 });
+
+describe("pages", () => {
+  it("registers a nav panel for each page, with the Milestones icon under gh-context's id", () => {
+    expect(app.navPanels.map((panel) => panel.path)).toEqual(["pull-requests", "reviews", "issues", "milestones"]);
+    expect(app.navPanels.find((panel) => panel.path === "milestones")!.icon).toBe("gh-context/milestone");
+  });
+});

@@ -47,6 +47,12 @@ const MAPS = {
     statusOnPullRequest: "issuesStatusOnPullRequest",
     adoptHandStartedThreads: "issuesAdoptHandStartedThreads",
   },
+  "milestone-sweep": {
+    syncIntervalMinutes: "milestonesSyncIntervalMinutes",
+    periodWeeks: "milestonesPeriodWeeks",
+    extraRepositories: "milestonesExtraRepositories",
+    ghPath: "ghPath",
+  },
 };
 
 const [pluginId, ...flags] = process.argv.slice(2);
