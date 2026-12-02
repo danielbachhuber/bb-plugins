@@ -4,7 +4,7 @@
 // old plugin's defaults are copied, so gh-context's own defaults stay in
 // charge of everything nobody chose.
 //
-//   node scripts/copy-sweep-settings.mjs review-sweep [--dry-run]
+//   node scripts/copy-sweep-settings.mjs <plugin id> [--dry-run]
 import { execFileSync } from "node:child_process";
 
 const MAPS = {
@@ -63,7 +63,18 @@ if (!map) {
   process.exit(1);
 }
 
-const config = JSON.parse(execFileSync("bb", ["plugin", "config", pluginId, "--json"], { encoding: "utf8" }));
+// bb reports a plugin's settings only while it runs, so a retired plugin that
+// was disabled has to be enabled for the copy, then disabled again.
+let config;
+try {
+  config = JSON.parse(execFileSync("bb", ["plugin", "config", pluginId, "--json"], { encoding: "utf8" }));
+} catch {
+  console.error(
+    `Could not read ${pluginId}'s settings. bb reports them only while the plugin runs: ` +
+      `bb plugin enable ${pluginId}, run this again, then bb plugin disable ${pluginId}.`,
+  );
+  process.exit(1);
+}
 let copied = 0;
 for (const [from, to] of Object.entries(map)) {
   const value = config.values?.[from];
