@@ -4,11 +4,18 @@ import { describe, expect, it } from "vitest";
 import type { PullRequestNode } from "./github";
 import { MIGRATIONS } from "../../migrations.js";
 import { createStore } from "./store";
+import { createPullRequestTable, recordFromGh } from "../../context/pull-request-record.js";
+import { authoredPullRequest } from "../../context/test-seed.js";
+import { adoptDashboardPullRequests } from "./adopt.js";
 
-function openStore() {
+function openDb() {
   const db = new Database(":memory:");
   for (const statement of MIGRATIONS) db.exec(statement);
-  return createStore(db);
+  return db;
+}
+
+function openStore(now = () => 1_000) {
+  return createStore(openDb(), now);
 }
 
 function node(overrides: Partial<PullRequestNode> = {}): PullRequestNode {
@@ -160,5 +167,81 @@ describe("store", () => {
       backfillDone: true,
     });
     expect(store.syncState("acme/gadgets").highWater).toBeNull();
+  });
+});
+
+describe("the shared pull request records", () => {
+  it("saves each mirrored pull request as the record the pages and the banner read", () => {
+    const db = openDb();
+    createStore(db, () => 1_000).upsertPullRequests("acme/widgets", [node()]);
+    const record = createPullRequestTable(db as never).get("acme/widgets", 1);
+    expect(record?.core).toMatchObject({ id: "PR_1", title: "Add retry to widget sync", mergedAt: null });
+    expect(record?.fetchedAt.core).toBe(1_000);
+  });
+
+  it("shows a sweep's newer answer, and keeps the fields only the Dashboard asks for", () => {
+    const db = openDb();
+    const store = createStore(db, () => 1_000);
+    store.upsertPullRequests("acme/widgets", [node({ mergeCommit: null })]);
+    createPullRequestTable(db as never).write(
+      [recordFromGh("acme/widgets", { ...authoredPullRequest({ number: 1, title: "Retry widget sync twice" }), updatedAt: "2026-09-03T10:00:00Z" })],
+      2_000,
+    );
+    const [pr] = store.readActivity("acme/widgets", 0);
+    expect(pr).toMatchObject({
+      title: "Retry widget sync twice",
+      mergedAt: null,
+      closedAt: null,
+      mergeCommit: null,
+      author: { __typename: "User", login: "octocat" },
+    });
+    expect(pr.reviews).toHaveLength(1);
+  });
+
+  it("lists only the pull requests the Dashboard mirrored", () => {
+    const db = openDb();
+    const store = createStore(db, () => 1_000);
+    store.upsertPullRequests("acme/widgets", [node()]);
+    createPullRequestTable(db as never).write([recordFromGh("acme/widgets", authoredPullRequest({ number: 2 }))], 1_000);
+    expect(store.readActivity("acme/widgets", 0).map((pr) => pr.number)).toEqual([1]);
+    expect(store.pullRequestCount("acme/widgets")).toBe(1);
+  });
+});
+
+describe("adoptDashboardPullRequests", () => {
+  const mirrored = (db: Database.Database, number: number, fields: Record<string, unknown>) =>
+    db
+      .prepare(`INSERT INTO dashboard_pull_requests (id, repository, number, updated_at, data) VALUES (?, 'Acme/Widgets', ?, ?, ?)`)
+      .run(`PR_${number}`, number, fields.updatedAt, JSON.stringify({ id: `PR_${number}`, number, closedAt: null, ...fields }));
+
+  // The migrations create the table; adoption drops it.
+  const withMirrorTable = openDb;
+
+  it("moves each mirrored pull request onto the Dashboard's list, and drops the table", () => {
+    const db = withMirrorTable();
+    mirrored(db, 2, { title: "Mirrored", state: "OPEN", updatedAt: "2026-09-02T10:00:00Z" });
+    expect(adoptDashboardPullRequests(db)).toBe(1);
+    expect(createPullRequestTable(db as never).get("acme/widgets", 2)?.core).toMatchObject({ title: "Mirrored", closedAt: null });
+    expect(createStore(db).pullRequestCount("acme/widgets")).toBe(1);
+    expect(db.prepare(`SELECT name FROM sqlite_master WHERE name = 'dashboard_pull_requests'`).get()).toBeUndefined();
+    expect(adoptDashboardPullRequests(db)).toBe(0);
+  });
+
+  it("keeps the newer of a sweep's record and the mirror's, by GitHub's update time, with both sets of fields", () => {
+    const db = withMirrorTable();
+    const table = createPullRequestTable(db as never);
+    const swept = (number: number, updatedAt: string) =>
+      recordFromGh("acme/widgets", { ...authoredPullRequest({ number, title: "From the sweep" }), headRefOid: "abc", updatedAt });
+    // Merged after the sweep saw it open.
+    table.write([swept(1, "2026-09-02T10:00:00Z")], 5_000);
+    mirrored(db, 1, { title: "Mirrored", state: "MERGED", mergedAt: "2026-09-03T10:00:00Z", updatedAt: "2026-09-03T10:00:00Z" });
+    // Retitled after the mirror last saw it.
+    table.write([swept(2, "2026-09-05T10:00:00Z")], 5_000);
+    mirrored(db, 2, { title: "Mirrored", state: "OPEN", mergedAt: null, updatedAt: "2026-09-04T10:00:00Z" });
+    adoptDashboardPullRequests(db);
+
+    expect(table.get("acme/widgets", 1)?.core).toMatchObject({ title: "Mirrored", state: "MERGED", headRefOid: "abc" });
+    expect(table.get("acme/widgets", 2)?.core).toMatchObject({ title: "From the sweep", state: "OPEN", mergedAt: null });
+    expect(table.get("acme/widgets", 2)?.fetchedAt.core).toBe(5_000);
   });
 });

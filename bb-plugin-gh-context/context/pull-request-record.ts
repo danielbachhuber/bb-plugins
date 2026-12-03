@@ -29,9 +29,15 @@ export interface PullRequestCore {
   /** OPEN, CLOSED, or MERGED. */
   state?: string;
   isDraft: boolean;
-  author: { login: string } | null;
+  /** `__typename` is there when the Dashboard's sync wrote it, to tell bots apart. */
+  author: { login: string; __typename?: string } | null;
   createdAt?: string;
   updatedAt?: string;
+  /** These four come from the Dashboard's sync. */
+  closedAt?: string | null;
+  mergedAt?: string | null;
+  mergeCommit?: { oid: string } | null;
+  assignees?: Array<{ login: string }>;
   additions?: number;
   deletions?: number;
   changedFiles?: number;
@@ -389,7 +395,7 @@ export interface ListMember<Extra> {
   extra: Extra;
 }
 
-export type ListName = "authored" | "review-requested";
+export type ListName = "authored" | "review-requested" | "dashboard";
 
 export interface PullRequestTable {
   /** Writes every group each record carries, as fetched at `at`. */
@@ -402,6 +408,8 @@ export interface PullRequestTable {
    * failed, so a partial sweep never blanks them.
    */
   replaceList<Extra>(list: ListName, members: readonly ListMember<Extra>[], keepRepos?: readonly string[]): void;
+  /** Adds members to a list, keeping the ones it has. */
+  addToList<Extra>(list: ListName, members: readonly ListMember<Extra>[]): void;
   /** A list's members, each with its record; a member whose record is missing is left out. */
   readList<Extra>(list: ListName): Array<{ member: ListMember<Extra>; record: StoredPullRequest }>;
 }
@@ -411,6 +419,40 @@ export interface PullRequestTable {
  * thread on that pull request to draw from it again.
  */
 export const KEEP_UNLISTED_MS = 24 * 60 * 60_000;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Two answers about a pull request's core fields, merged: every field
+ * `newer` has replaces the one in `older`, and a field only `older` has is
+ * kept. An object field, such as the author, is merged the same way, so a
+ * writer that does not ask for a bot's `__typename` keeps the one another
+ * writer saved. A null is a value, not a deletion.
+ */
+export function mergeCore(older: PullRequestCore, newer: PullRequestCore): PullRequestCore {
+  const merged: Record<string, unknown> = { ...older };
+  for (const [key, value] of Object.entries(newer)) {
+    if (value === undefined) continue;
+    const before = merged[key];
+    merged[key] = isPlainObject(before) && isPlainObject(value) ? { ...before, ...value } : value;
+  }
+  return merged as unknown as PullRequestCore;
+}
+
+/**
+ * Whether an answer about a pull request's core is newer than the stored one:
+ * by GitHub's own update time when both have one and they differ, since a
+ * record fetched late can still describe the pull request as it was earlier,
+ * and otherwise by when each was fetched.
+ */
+export function isNewer(incoming: PullRequestCore, incomingAt: number, stored: PullRequestCore, storedAt: number): boolean {
+  const a = incoming.updatedAt;
+  const b = stored.updatedAt;
+  if (a && b && a !== b) return Date.parse(a) > Date.parse(b);
+  return incomingAt >= storedAt;
+}
 
 function columns(group: Group): [string, string] {
   return [group, `${group}_at`];
@@ -424,12 +466,17 @@ export function createPullRequestTable(db: DatabaseLike): PullRequestTable {
      ON CONFLICT (repo, number) DO UPDATE SET
      ${GROUPS.map((group) => {
        const [value, at] = columns(group);
+       // The core is merged before it is written; see mergeCore.
+       if (group === "core") {
+         return `core = COALESCE(excluded.core, core), core_at = COALESCE(excluded.core_at, core_at)`;
+       }
        const newer = `excluded.${at} >= COALESCE(${at}, 0)`;
        return `${value} = CASE WHEN ${newer} THEN excluded.${value} ELSE ${value} END,
        ${at} = CASE WHEN ${newer} THEN excluded.${at} ELSE ${at} END`;
      }).join(",\n")}`,
   );
   const select = db.prepare(`SELECT * FROM pull_requests WHERE repo = ? AND number = ?`);
+  const selectCore = db.prepare(`SELECT core, core_at FROM pull_requests WHERE repo = ? AND number = ?`);
   const latest = GROUPS.map((group) => `COALESCE(${group}_at, 0)`).join(", ");
   const prune = db.prepare(
     `DELETE FROM pull_requests
@@ -442,6 +489,9 @@ export function createPullRequestTable(db: DatabaseLike): PullRequestTable {
   const deleteList = db.prepare(`DELETE FROM pull_request_lists WHERE list = ?`);
   const deleteListRepo = db.prepare(`DELETE FROM pull_request_lists WHERE list = ? AND lower(repo) = ?`);
   const selectListRepos = db.prepare(`SELECT DISTINCT repo FROM pull_request_lists WHERE list = ?`);
+  const addMember = db.prepare(
+    `INSERT OR IGNORE INTO pull_request_lists (list, repo, number, extra) VALUES (?, ?, ?, ?)`,
+  );
   const insertMember = db.prepare(
     `INSERT OR REPLACE INTO pull_request_lists (list, repo, number, extra) VALUES (?, ?, ?, ?)`,
   );
@@ -465,11 +515,20 @@ export function createPullRequestTable(db: DatabaseLike): PullRequestTable {
 
   const writeAll = db.transaction(((records: readonly PullRequestRecord[], at: number) => {
     for (const record of records) {
+      const repo = record.repo.toLowerCase();
       const values = GROUPS.flatMap((group) => {
         const value = record[group];
-        return value === undefined ? [null, null] : [JSON.stringify(value), at];
+        if (value === undefined) return [null, null];
+        if (group !== "core") return [JSON.stringify(value), at];
+        const stored = selectCore.get(repo, record.number) as { core: string | null; core_at: number | null } | undefined;
+        if (!stored?.core) return [JSON.stringify(value), at];
+        const before = JSON.parse(stored.core) as PullRequestCore;
+        const newer = isNewer(value as PullRequestCore, at, before, stored.core_at ?? 0);
+        return newer
+          ? [JSON.stringify(mergeCore(before, value as PullRequestCore)), at]
+          : [JSON.stringify(mergeCore(value as PullRequestCore, before)), stored.core_at];
       });
-      upsert.run(record.repo.toLowerCase(), record.number, ...values);
+      upsert.run(repo, record.number, ...values);
     }
     prune.run(at - KEEP_UNLISTED_MS);
   }) as (records: readonly PullRequestRecord[], at: number) => void);
@@ -504,6 +563,11 @@ export function createPullRequestTable(db: DatabaseLike): PullRequestTable {
     },
     replaceList(list, members, keepRepos = []) {
       replace(list, members, keepRepos);
+    },
+    addToList(list, members) {
+      for (const member of members) {
+        addMember.run(list, member.repo, member.number, JSON.stringify(member.extra ?? null));
+      }
     },
     readList<Extra>(list: ListName) {
       return (selectList.all(list) as Array<Record<string, unknown>>).map((row) => ({

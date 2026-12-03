@@ -7,6 +7,7 @@ import {
   KEEP_UNLISTED_MS,
   createPullRequestTable,
   ghJsonOf,
+  mergeCore,
   recordFromGh,
   recordFromSearchHit,
   searchHitOf,
@@ -72,6 +73,22 @@ describe("the shared pull request table", () => {
     expect(table.readList("authored").map(({ member }) => `${member.repo}#${member.number}`)).toEqual([
       "acme/gadgets#3",
     ]);
+  });
+});
+
+describe("mergeCore", () => {
+  it("replaces what the newer answer has, keeps the rest, and treats null as a value", () => {
+    const older = { title: "Old", url: "u", isDraft: false, author: { login: "octocat", __typename: "User" }, closingIssuesReferences: [], mergedAt: null, headRefOid: "abc" };
+    const newer = { title: "New", url: "u", isDraft: true, author: { login: "octocat" }, closingIssuesReferences: [{ number: 3 }] };
+    expect(mergeCore(older, newer)).toEqual({
+      title: "New",
+      url: "u",
+      isDraft: true,
+      author: { login: "octocat", __typename: "User" },
+      closingIssuesReferences: [{ number: 3 }],
+      mergedAt: null,
+      headRefOid: "abc",
+    });
   });
 });
 

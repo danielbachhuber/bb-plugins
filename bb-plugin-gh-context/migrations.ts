@@ -379,4 +379,16 @@ export const MIGRATIONS = [
      PRIMARY KEY (list, repo, number)
    )`,
   ...["pull_request_rows", "review_rows", "pull_request_snapshots"].map((table) => `DROP TABLE IF EXISTS ${table}`),
+  // --- The Dashboard's pull requests join the shared records ---
+  // Its review and timeline tables find a pull request by GitHub's node id.
+  `CREATE INDEX IF NOT EXISTS pull_requests_node_id ON pull_requests (json_extract(core, '$.id'))`,
+  // Lists are matched to records by lowercased repository.
+  `CREATE INDEX IF NOT EXISTS pull_request_lists_item ON pull_request_lists (lower(repo), number)`,
+  // These three statements do nothing, and keep their ids taken. The
+  // Dashboard's mirrored pull requests are moved into the shared records at
+  // startup instead, by adoptDashboardPullRequests, which merges them the way
+  // every other write does.
+  `SELECT 1`,
+  `SELECT 1`,
+  `SELECT 1`,
 ];

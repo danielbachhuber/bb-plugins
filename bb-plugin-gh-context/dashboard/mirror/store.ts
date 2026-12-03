@@ -8,6 +8,8 @@
 // never stored, so changing how one is defined never needs a refetch.
 import type { Database } from "better-sqlite3";
 
+import { createPullRequestTable, type PullRequestCore } from "../../context/pull-request-record.js";
+
 import type {
   Issue,
   IssueNode,
@@ -59,12 +61,11 @@ function issueWithoutConnections(node: IssueNode): Issue {
   return { ...issue, assignees: assignees?.nodes ?? [] };
 }
 
-export function createStore(db: Database) {
-  const upsertPr = db.prepare(
-    `INSERT INTO dashboard_pull_requests (id, repository, number, updated_at, data) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET repository = excluded.repository, number = excluded.number,
-       updated_at = excluded.updated_at, data = excluded.data`,
-  );
+export function createStore(db: Database, now: () => number = Date.now) {
+  // Pull requests are the shared records every GitHub surface here reads, on
+  // the Dashboard's list. Their reviews and events stay in the Dashboard's own
+  // tables, keyed by GitHub's node id.
+  const pullRequests = createPullRequestTable(db as never);
   const upsertReview = db.prepare(
     `INSERT INTO dashboard_pull_request_reviews (id, pull_request_id, data) VALUES (?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET pull_request_id = excluded.pull_request_id, data = excluded.data`,
@@ -73,20 +74,23 @@ export function createStore(db: Database) {
     `INSERT INTO dashboard_pull_request_timeline_items (id, pull_request_id, data) VALUES (?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET pull_request_id = excluded.pull_request_id, data = excluded.data`,
   );
-  const selectPrs = db.prepare(
-    `SELECT id, data FROM dashboard_pull_requests WHERE repository = ? AND updated_at >= ? ORDER BY number`,
-  );
+  const listed = `FROM pull_request_lists l
+     JOIN pull_requests p ON p.repo = lower(l.repo) AND p.number = l.number
+     WHERE l.list = 'dashboard' AND lower(l.repo) = lower(?) AND json_extract(p.core, '$.updatedAt') >= ?`;
+  const selectPrs = db.prepare(`SELECT json_extract(p.core, '$.id') AS id, p.core AS data ${listed} ORDER BY p.number`);
   const selectReviews = db.prepare(
     `SELECT r.pull_request_id AS pr, r.data FROM dashboard_pull_request_reviews r
-     JOIN dashboard_pull_requests p ON p.id = r.pull_request_id
-     WHERE p.repository = ? AND p.updated_at >= ?`,
+     JOIN pull_requests p ON json_extract(p.core, '$.id') = r.pull_request_id
+     JOIN pull_request_lists l ON l.list = 'dashboard' AND lower(l.repo) = p.repo AND l.number = p.number
+     WHERE p.repo = lower(?) AND json_extract(p.core, '$.updatedAt') >= ?`,
   );
   const selectTimeline = db.prepare(
     `SELECT t.pull_request_id AS pr, t.data FROM dashboard_pull_request_timeline_items t
-     JOIN dashboard_pull_requests p ON p.id = t.pull_request_id
-     WHERE p.repository = ? AND p.updated_at >= ?`,
+     JOIN pull_requests p ON json_extract(p.core, '$.id') = t.pull_request_id
+     JOIN pull_request_lists l ON l.list = 'dashboard' AND lower(l.repo) = p.repo AND l.number = p.number
+     WHERE p.repo = lower(?) AND json_extract(p.core, '$.updatedAt') >= ?`,
   );
-  const selectRawPr = db.prepare(`SELECT data FROM dashboard_pull_requests WHERE id = ?`);
+  const selectRawPr = db.prepare(`SELECT core AS data FROM pull_requests WHERE json_extract(core, '$.id') = ?`);
   const selectState = db.prepare(`SELECT * FROM dashboard_sync_state WHERE repository = ?`);
   const upsertState = db.prepare(
     `INSERT INTO dashboard_sync_state
@@ -99,7 +103,9 @@ export function createStore(db: Database) {
        issue_backfill_cursor = excluded.issue_backfill_cursor,
        issue_backfill_done = excluded.issue_backfill_done`,
   );
-  const countPrs = db.prepare(`SELECT COUNT(*) AS n FROM dashboard_pull_requests WHERE repository = ?`);
+  const countPrs = db.prepare(
+    `SELECT COUNT(*) AS n FROM pull_request_lists WHERE list = 'dashboard' AND lower(repo) = lower(?)`,
+  );
   const upsertIssue = db.prepare(
     `INSERT INTO dashboard_issues (id, repository, number, updated_at, data) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET repository = excluded.repository, number = excluded.number,
@@ -142,8 +148,19 @@ export function createStore(db: Database) {
   return {
     /** One page of pull requests, with the reviews and events that came with it. */
     upsertPullRequests: db.transaction((repository: string, nodes: readonly PullRequestNode[]) => {
+      pullRequests.write(
+        nodes.map((node) => ({
+          repo: repository,
+          number: node.number,
+          core: withoutConnections(node) as unknown as PullRequestCore,
+        })),
+        now(),
+      );
+      pullRequests.addToList(
+        "dashboard",
+        nodes.map((node) => ({ repo: repository, number: node.number, extra: null })),
+      );
       for (const node of nodes) {
-        upsertPr.run(node.id, repository, node.number, node.updatedAt, JSON.stringify(withoutConnections(node)));
         writeReviews(node.id, node.reviews.nodes);
         writeTimeline(node.id, node.timelineItems.nodes);
       }

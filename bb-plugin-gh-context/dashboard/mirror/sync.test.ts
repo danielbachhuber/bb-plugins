@@ -167,7 +167,9 @@ describe("runSync", () => {
 
   it("asks for size, merge commit, body, and closing issues on the pull request page", () => {
     expect(PULL_REQUESTS_QUERY).toMatch(/\badditions deletions changedFiles mergeCommit \{ oid \} body\b/);
-    expect(PULL_REQUESTS_QUERY).toMatch(/closingIssuesReferences\(first: 10\) \{ nodes \{ number \} \}/);
+    expect(PULL_REQUESTS_QUERY).toMatch(
+      /closingIssuesReferences\(first: 10\) \{ nodes \{ number repository \{ name owner \{ login \} \} \} \}/,
+    );
   });
 
   it("re-reads every stored pull request once the backfill is reset, keeping its high-water mark", async () => {

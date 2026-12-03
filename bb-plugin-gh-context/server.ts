@@ -16,6 +16,7 @@ import {
 import { createGh, myReview, type Gh } from "./context/gh.js";
 import { createPullRequestTable, type DatabaseLike as TableDatabase } from "./context/pull-request-record.js";
 import { summarizeChecks } from "./context/checks.js";
+import { adoptDashboardPullRequests } from "./dashboard/mirror/adopt.js";
 import {
   githubRepoFromRemote,
   mergeBaseToFollow,
@@ -101,6 +102,14 @@ export default async function plugin(bb: BbPluginApi) {
     } catch (error) {
       bb.log.warn(`could not copy ${spec.pluginId}'s database: ${String(error)}`);
     }
+  }
+
+  // The Dashboard's mirrored pull requests, moved into the shared records once.
+  try {
+    const moved = adoptDashboardPullRequests(db as unknown as Parameters<typeof adoptDashboardPullRequests>[0]);
+    if (moved > 0) bb.log.info(`moved ${moved} of the Dashboard's pull requests into the shared records`);
+  } catch (error) {
+    bb.log.warn(`could not move the Dashboard's pull requests: ${String(error)}`);
   }
 
   // Rebuilt when the gh path setting changes, so its cache does not outlive it.
@@ -250,7 +259,7 @@ export default async function plugin(bb: BbPluginApi) {
    * shared record, so the pages show it too. bb reads GitHub on its own
    * schedule and is often newer than the last sweep: its mergeability is
    * written as is, and when its checks or its update time disagree with the
-   * record, the record is fetched again from \`gh\`, at most once a minute.
+   * record, the record is fetched again from `gh`, at most once a minute.
    */
   async function syncFromPrStatus(ref: IssueRef, pr: StatusPullRequest): Promise<void> {
     const now = Date.now();
@@ -304,7 +313,7 @@ export default async function plugin(bb: BbPluginApi) {
                 state: pr.state,
                 attention: pr.attention,
                 // The shared record's, which the pages show too, now that bb's
-                // answer is in it; bb's own while \`gh\` cannot say.
+                // answer is in it; bb's own while `gh` cannot say.
                 checks: fetched?.checks ?? pr.checks,
                 // What bb itself offers merge on. A conflicting or blocked pull
                 // request would only fail, so it gets no button.

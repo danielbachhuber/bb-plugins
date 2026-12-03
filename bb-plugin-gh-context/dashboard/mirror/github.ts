@@ -70,14 +70,20 @@ export interface PullRequest {
   /** The description as GitHub's markdown. */
   body?: string;
   /** The issues it will close when it merges, or closed when it did. */
-  closingIssuesReferences?: Array<{ number: number }>;
+  closingIssuesReferences?: ClosingReference[];
+}
+
+/** The repository is there for the banner, which links a thread to the issues its pull request closes. */
+export interface ClosingReference {
+  number: number;
+  repository?: { name: string; owner: { login: string } };
 }
 
 /** A pull request as one page of the sync returns it, connections and all. */
 export interface PullRequestNode extends Omit<PullRequest, "assignees" | "closingIssuesReferences"> {
   /** Optional, so a fixture or an older page without the field still parses. */
   assignees?: { nodes: Actor[] };
-  closingIssuesReferences?: { nodes: Array<{ number: number }> };
+  closingIssuesReferences?: { nodes: ClosingReference[] };
   reviews: Connection<PullRequestReview>;
   timelineItems: Connection<TimelineItem>;
 }
@@ -125,7 +131,7 @@ query($owner: String!, $name: String!, $first: Int!, $after: String) {
         additions deletions changedFiles mergeCommit { oid } body
         author { __typename login }
         assignees(first: 5) { nodes { login } }
-        closingIssuesReferences(first: 10) { nodes { number } }
+        closingIssuesReferences(first: 10) { nodes { number repository { name owner { login } } } }
         reviews(first: 100) {
           pageInfo { hasNextPage endCursor }
           nodes { ${REVIEW_FIELDS} }
