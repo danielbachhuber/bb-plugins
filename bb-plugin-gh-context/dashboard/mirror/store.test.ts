@@ -322,3 +322,40 @@ describe("adoptIssues", () => {
     expect(adoptIssues(db)).toEqual({ issuesPage: 0, dashboard: 0 });
   });
 });
+
+describe("trimHistory", () => {
+  const YEAR = 366 * 24 * 3_600_000;
+  const now = Date.parse("2026-09-10T00:00:00Z");
+
+  it("drops closed items GitHub last updated before the cutoff, with their reviews and events, and keeps open ones", () => {
+    const db = openDb();
+    const store = createStore(db, () => now);
+    store.upsertPullRequests("acme/widgets", [
+      node({ id: "PR_1", number: 1, state: "MERGED", updatedAt: "2023-01-01T00:00:00Z" }),
+      node({ id: "PR_2", number: 2, state: "OPEN", updatedAt: "2023-01-01T00:00:00Z", reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, timelineItems: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }),
+    ]);
+    store.upsertIssues("acme/widgets", [
+      issueNode(5, { state: "CLOSED", updatedAt: "2023-01-01T00:00:00Z" }),
+      issueNode(6, { state: "CLOSED", updatedAt: "2026-01-01T00:00:00Z" }),
+    ]);
+
+    expect(store.trimHistory(2 * YEAR)).toEqual({ pullRequests: 1, issues: 1 });
+    expect(store.readActivity("acme/widgets", 0).map((pr) => pr.number)).toEqual([2]);
+    expect(store.readIssues("acme/widgets", 0).map((issue) => issue.number)).toEqual([6]);
+    const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    expect(count("dashboard_pull_request_reviews")).toBe(0);
+    expect(count("dashboard_pull_request_timeline_items")).toBe(0);
+    expect(count("dashboard_issue_timeline_items")).toBe(1);
+  });
+
+  it("keeps everything at 0", () => {
+    const store = createStore(openDb(), () => now);
+    store.upsertIssues("acme/widgets", [issueNode(5, { state: "CLOSED", updatedAt: "2020-01-01T00:00:00Z" })]);
+    expect(store.trimHistory(0)).toEqual({ pullRequests: 0, issues: 0 });
+    expect(store.issueCount("acme/widgets")).toBe(1);
+  });
+
+  it("leaves the file alone while little of it is free", () => {
+    expect(createStore(openDb()).reclaim()).toBe(0);
+  });
+});

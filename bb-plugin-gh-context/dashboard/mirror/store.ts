@@ -62,6 +62,13 @@ function issueWithoutConnections(node: IssueNode): Issue {
   return { ...issue, assignees: assignees?.nodes ?? [] };
 }
 
+/** Below this much free space, a VACUUM rewrites the file for too little. */
+export const RECLAIM_MIN_BYTES = 32 * 1024 * 1024;
+
+function staleRows(statement: { all(...params: unknown[]): unknown[] }, cutoff: string) {
+  return statement.all(cutoff) as Array<{ repo: string; number: number; id: string | null }>;
+}
+
 export function createStore(db: Database, now: () => number = Date.now) {
   // Pull requests are the shared records every GitHub surface here reads, on
   // the Dashboard's list. Their reviews and events stay in the Dashboard's own
@@ -138,6 +145,42 @@ export function createStore(db: Database, now: () => number = Date.now) {
   const deleteTeams = db.prepare(`DELETE FROM dashboard_teams WHERE repository = ?`);
   const insertTeam = db.prepare(`INSERT INTO dashboard_teams (repository, slug, members) VALUES (?, ?, ?)`);
   const selectTeams = db.prepare(`SELECT slug, members FROM dashboard_teams WHERE repository = ?`);
+
+  // Trimming history: entries on the Dashboard's list GitHub last updated
+  // before the cutoff, unless still open, go with their reviews and events.
+  const stalePrs = db.prepare(
+    `SELECT l.repo AS repo, l.number AS number, json_extract(p.core, '$.id') AS id
+     FROM pull_request_lists l JOIN pull_requests p ON p.repo = lower(l.repo) AND p.number = l.number
+     WHERE l.list = 'dashboard' AND COALESCE(json_extract(p.core, '$.state'), '') != 'OPEN'
+       AND json_extract(p.core, '$.updatedAt') < ?`,
+  );
+  const staleIssues = db.prepare(
+    `SELECT l.repo AS repo, l.number AS number, json_extract(i.core, '$.id') AS id
+     FROM issue_lists l JOIN issues i ON i.repo = lower(l.repo) AND i.number = l.number
+     WHERE l.list = 'dashboard' AND COALESCE(json_extract(i.core, '$.state'), '') != 'OPEN'
+       AND json_extract(i.core, '$.updatedAt') < ?`,
+  );
+  const unlistPr = db.prepare(`DELETE FROM pull_request_lists WHERE list = 'dashboard' AND repo = ? AND number = ?`);
+  const unlistIssue = db.prepare(`DELETE FROM issue_lists WHERE list = 'dashboard' AND repo = ? AND number = ?`);
+  const deleteReviews = db.prepare(`DELETE FROM dashboard_pull_request_reviews WHERE pull_request_id = ?`);
+  const deletePrItems = db.prepare(`DELETE FROM dashboard_pull_request_timeline_items WHERE pull_request_id = ?`);
+  const deleteIssueItems = db.prepare(`DELETE FROM dashboard_issue_timeline_items WHERE issue_id = ?`);
+  const trim = db.transaction((cutoff: string) => {
+    const prs = staleRows(stalePrs, cutoff);
+    for (const pr of prs) {
+      unlistPr.run(pr.repo, pr.number);
+      if (pr.id) {
+        deleteReviews.run(pr.id);
+        deletePrItems.run(pr.id);
+      }
+    }
+    const issueRows = staleRows(staleIssues, cutoff);
+    for (const issue of issueRows) {
+      unlistIssue.run(issue.repo, issue.number);
+      if (issue.id) deleteIssueItems.run(issue.id);
+    }
+    return { pullRequests: prs.length, issues: issueRows.length };
+  });
 
   const writeIssueItems = (issueId: string, items: readonly IssueTimelineItem[]) => {
     for (const item of items) upsertIssueItem.run(item.id, issueId, JSON.stringify(item));
@@ -227,6 +270,28 @@ export function createStore(db: Database, now: () => number = Date.now) {
         issue.timelineItems.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       }
       return [...issues.values()];
+    },
+
+    /**
+     * Takes what GitHub last updated more than `keepMs` ago off the
+     * Dashboard's list, with its reviews and events, unless it is still
+     * open. The records themselves go a day later, once no list holds them.
+     * A `keepMs` of 0 keeps everything.
+     */
+    trimHistory(keepMs: number): { pullRequests: number; issues: number } {
+      if (keepMs <= 0) return { pullRequests: 0, issues: 0 };
+      return trim(new Date(now() - keepMs).toISOString());
+    },
+
+    /** Gives freed pages back to the disk once there are enough to be worth a VACUUM. Returns the bytes given back. */
+    reclaim(): number {
+      const pageSize = db.pragma("page_size", { simple: true }) as number;
+      const free = (db.pragma("freelist_count", { simple: true }) as number) * pageSize;
+      const total = (db.pragma("page_count", { simple: true }) as number) * pageSize;
+      if (free < RECLAIM_MIN_BYTES || free < total / 4) return 0;
+      db.exec("VACUUM");
+      db.pragma("wal_checkpoint(TRUNCATE)");
+      return free;
     },
 
     upsertReleases: db.transaction((repository: string, releases: readonly Release[]) => {

@@ -94,7 +94,8 @@ plugin settings. Each page has its own group, prefixed with its name:
   closing pull request opens.
 - **Milestones:** sync interval, the period for added and closed counts, and
   extra repositories.
-- **Dashboard: repository**, the `owner/name` the Dashboard charts.
+- **Dashboard:** the repository it charts, as `owner/name`, and how many years
+  of history to keep.
 
 ## Requirements
 
@@ -114,7 +115,10 @@ the Dashboard's mirror syncs when the page opens and is over 30 minutes old.
 Notes, holds, and seen comment counts stay until you clear them, and a
 thread's links go when it is archived. A pull request or issue on no page's list
 is deleted a day after it was last fetched. The Dashboard's first sync backfills
-two years.
+two years, and after each sync it deletes the closed pull requests and issues
+GitHub last updated longer ago than its keep history setting (2 years by default, 0 to
+keep everything), with their reviews and events. This makes no GitHub calls.
+Once a quarter of the file and at least 32 MB is free, it is compacted.
 
 ## Related plugins
 

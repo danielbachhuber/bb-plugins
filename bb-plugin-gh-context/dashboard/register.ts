@@ -71,8 +71,18 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
       description: "The repository to chart, as owner/name.",
       default: "",
     },
+    dashboardKeepYears: {
+      type: "select",
+      label: "Dashboard: keep history (years)",
+      description:
+        "Closed pull requests and issues GitHub last updated longer ago than this are deleted after each sync, with their reviews and events. 0 keeps everything.",
+      options: ["0", "1", "2", "3", "5"],
+      default: "2",
+    },
   });
-  const { dashboardRepository: rawRepository } = await settings.get();
+  const { dashboardRepository: rawRepository, dashboardKeepYears } = await settings.get();
+  // A year here is 366 days, so 2 matches the first sync's backfill exactly.
+  const keepMs = Number(dashboardKeepYears) * 366 * 24 * 3_600_000;
   const ghPath = await shared.ghPath();
   const repository = rawRepository.trim();
   const configured = REPO_SLUG_PATTERN.test(repository);
@@ -134,6 +144,16 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
       )
       .then((result) => {
         lastError = null;
+        try {
+          const trimmed = store.trimHistory(keepMs);
+          if (trimmed.pullRequests + trimmed.issues > 0) {
+            bb.log.info(`trimmed ${trimmed.pullRequests} pull requests and ${trimmed.issues} issues older than ${dashboardKeepYears} years`);
+          }
+          const freed = store.reclaim();
+          if (freed > 0) bb.log.info(`reclaimed ${Math.round(freed / 1_048_576)} MB`);
+        } catch (error) {
+          bb.log.warn(`could not trim the Dashboard's history: ${messageOf(error)}`);
+        }
         bb.log.info(
           `synced ${repository}: ${result.pullRequests} pull requests, ${result.issues} issues and ` +
             `${result.releases} releases in ` +
