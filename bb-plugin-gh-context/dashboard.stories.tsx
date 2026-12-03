@@ -15,6 +15,7 @@ import { AUTHORED_PAGE_SIZE, PAGE_SIZE, pageOf } from "./dashboard/paging";
 import { bucketsFor, rangeOf, selectionWords, type PresetId, type Selection } from "./dashboard/period";
 import type { ThreadStatus } from "@danielbachhuber/bb-plugin-component-library/thread-status";
 import { ThreadStatusContext } from "@danielbachhuber/bb-plugin-component-library/item-row";
+import { PluginContext } from "@bb-app/components/plugin/plugin-context";
 import { teamReviewActivity } from "./dashboard/review/people";
 
 export default {
@@ -494,7 +495,13 @@ function Page({
 function WithThreads({ children }: { children: ReactNode }) {
   const status = (id: string | null): ThreadStatus | null =>
     id === "thr_demo" ? { id, title: "Review the widget sync retry change", live: "needs-you" } : null;
-  return <ThreadStatusContext.Provider value={status}>{children}</ThreadStatusContext.Provider>;
+  // The batch dialog's Open on GitHub button uses bb's navigate hook, which
+  // reads the plugin id a real slot provides.
+  return (
+    <PluginContext.Provider value="gh-context">
+      <ThreadStatusContext.Provider value={status}>{children}</ThreadStatusContext.Provider>
+    </PluginContext.Provider>
+  );
 }
 
 /** Six weeks, the default: a chart per person in each section, busiest first, and the quiet tail folded into rows of counts. */
