@@ -114,7 +114,8 @@ than the commit.
 To take a plugin out of bb without deleting it, set `"bbPlugins": {"status":
 "retired"}` in its `package.json`, or `"ignored"` for one that should not be
 installed on every machine yet. `setup.sh` and `sync.sh` skip it, and `sync.sh`
-reports a retired plugin bb still has installed. Remove it from
+reports a retired plugin bb still has installed. CI stops testing a retired
+plugin, so a live plugin can change code it used to share. Remove it from
 `.bb/plugins.json` too, and move its row in the root README to Retired plugins.
 
 ## Commit only your own work

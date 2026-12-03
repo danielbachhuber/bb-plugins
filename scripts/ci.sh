@@ -4,7 +4,8 @@
 #
 # Usage:
 #   scripts/ci.sh <package-dir>    e.g. scripts/ci.sh bb-plugin-pr-sweep
-#   scripts/ci.sh --list           print every package with a test script, as JSON
+#   scripts/ci.sh --list           print every package with a test script that
+#                                  is not retired, as JSON
 #
 # Every package is an npm workspace of the root, so one `npm ci` there installs
 # all of them, the shared libraries linked in place. The steps after that
@@ -40,6 +41,9 @@ if [ "${1:-}" = "--list" ]; then
   fi
   for pkg in "$DIR"/*/package.json; do
     jq -e '.scripts.test' "$pkg" >/dev/null 2>&1 || continue
+    # A retired plugin is no longer installed anywhere, so its tests guard
+    # nothing, and keeping them green would tie the live plugins to its code.
+    jq -e '.bbPlugins.status == "retired"' "$pkg" >/dev/null 2>&1 && continue
     basename "$(dirname "$pkg")"
   done | jq -R . | jq -sc .
   exit 0
