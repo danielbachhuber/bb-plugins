@@ -224,7 +224,7 @@ function SnoozeAction({
   if (row.snoozedUntil) {
     return (
       <button type="button" className={LINE_ACTION} onClick={() => onSnooze(row, null)}>
-        <Icon name="Clock" className="size-3" />
+        <Icon name="Calendar" className="size-3" />
         Unsnooze
       </button>
     );
@@ -234,7 +234,7 @@ function SnoozeAction({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className={cn(LINE_ACTION, open && "bg-accent text-foreground")}>
-          <Icon name="Clock" className="size-3" />
+          <Icon name="Calendar" className="size-3" />
           Snooze
         </button>
       </PopoverTrigger>
@@ -328,7 +328,7 @@ function RowBody({ line, inputs, ...props }: BodyProps & { line: boolean; inputs
       <span className="inline-flex items-center gap-3">
         {icons}
         <span data-part="snoozed" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <Icon name="Clock" className="size-3" />
+          <Icon name="Calendar" className="size-3" />
           Until {describeDay(until, new Date(props.now))}
         </span>
       </span>
