@@ -148,6 +148,10 @@ describe("runSweep stacks", () => {
       },
     };
     const result = await runSweep(gh, () => 1);
+    expect(result.snapshots?.map((snapshot) => [snapshot.repo, snapshot.number, snapshot.stack?.position])).toEqual([
+      ["acme/widgets", 2, 2],
+    ]);
+    expect(result.snapshots?.[0]!.stack?.entries[0]).toEqual({ number: 1, title: "Widget base", url: "u1", state: "open" });
     expect(stackCalls).toHaveLength(1);
     expect(stackCalls[0]).toEqual(expect.arrayContaining(["o0=acme", "n0=widgets"]));
     expect(result.rows[0]!.stack).toEqual({

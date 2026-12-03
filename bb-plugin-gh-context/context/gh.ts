@@ -3,6 +3,7 @@ import type { CheckEntry } from "@danielb/gh-shared/gh";
 import { checkEntries, summarizeChecks, type Checks, type RollupEntry } from "./checks.js";
 import type { MyReview } from "./contract.js";
 import type { IssueRef } from "./rules.js";
+import type { Snapshots } from "./snapshots.js";
 
 /**
  * The only module that runs `gh`.
@@ -87,7 +88,8 @@ interface IssueJson {
   assignees?: Array<{ login?: unknown }>;
 }
 
-interface PullRequestJson {
+/** `gh pr view --json`'s shape, which `gh pr list --json` shares. */
+export interface PullRequestJson {
   title?: unknown;
   url?: unknown;
   body?: unknown;
@@ -226,7 +228,7 @@ function parseIssue(json: IssueJson): GhIssue | null {
   };
 }
 
-function parsePullRequest(json: PullRequestJson): GhPullRequest | null {
+export function parsePullRequest(json: PullRequestJson): GhPullRequest | null {
   if (typeof json.title !== "string" || typeof json.url !== "string") return null;
   const state = typeof json.state === "string" ? json.state.toUpperCase() : "";
   const closing: IssueRef[] = [];
@@ -326,7 +328,11 @@ export function parseStack(json: StackJson): GhStack | null {
   return { number: stack.number, position: entry.position, size: stack.size, entries };
 }
 
-export function createGh(runner: GhRunner, now: () => number = Date.now): Gh {
+/**
+ * `snapshots` answers for pull requests a sweep fetched in the last few
+ * minutes, before the cache and before `gh`.
+ */
+export function createGh(runner: GhRunner, now: () => number = Date.now, snapshots?: Snapshots): Gh {
   const cache = new Map<string, { value: unknown; expiresAt: number }>();
 
   async function cached<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
@@ -367,6 +373,8 @@ export function createGh(runner: GhRunner, now: () => number = Date.now): Gh {
       });
     },
     pullRequest(ref) {
+      const swept = snapshots?.pullRequest(ref, now());
+      if (swept) return Promise.resolve(swept);
       return cached(`pull:${ref.repo}#${ref.number}`, async () =>
         parsePullRequest(
           JSON.parse(
@@ -405,6 +413,8 @@ export function createGh(runner: GhRunner, now: () => number = Date.now): Gh {
     async stack(ref) {
       const [owner, name] = ref.repo.split("/");
       if (!owner || !name) return null;
+      const swept = snapshots?.stack(ref, now());
+      if (swept) return swept.stack;
       // Not being in a stack is an answer too, cached as long as one.
       const hit = await cached<{ stack: GhStack | null }>(`stack:${ref.repo}#${ref.number}`, async () => ({
         stack: parseStack(

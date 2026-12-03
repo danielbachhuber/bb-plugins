@@ -88,6 +88,7 @@ describe("runSweep", () => {
     const replies = [search, stacks];
     const gh: GhRunner = { run: async () => replies.shift()! };
     const result = await runSweep(gh, () => NOW);
+    expect(result.snapshots?.find((snapshot) => snapshot.number === 2)?.stack?.position).toBe(2);
     expect(result.rows[0]!.stack).toEqual({
       number: 9,
       position: 2,

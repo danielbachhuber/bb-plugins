@@ -342,4 +342,16 @@ export const MIGRATIONS = [
   // The Dashboard reads its milestones from the Milestones page's rows,
   // which that page's sync keeps for the Dashboard's repository too.
   `DROP TABLE IF EXISTS dashboard_milestones`,
+  // --- The banner reads the sweeps' pull requests ---
+  // The banner's view of each pull request the Pull requests and Reviews
+  // sweeps fetched, with its stack when the sweep's stack lookup worked.
+  `CREATE TABLE IF NOT EXISTS pull_request_snapshots (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     fetched_at INTEGER NOT NULL,
+     pull_request TEXT NOT NULL,
+     stack TEXT,
+     stack_known INTEGER NOT NULL DEFAULT 0,
+     PRIMARY KEY (repo, number)
+   )`,
 ];

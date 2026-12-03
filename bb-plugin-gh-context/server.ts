@@ -14,6 +14,7 @@ import {
   type ThreadContext,
 } from "./context/contract.js";
 import { createGh, myReview, type Gh } from "./context/gh.js";
+import { createSnapshots } from "./context/snapshots.js";
 import {
   githubRepoFromRemote,
   mergeBaseToFollow,
@@ -86,6 +87,7 @@ export default async function plugin(bb: BbPluginApi) {
   const db = bb.storage.database();
   bb.storage.migrate(db, MIGRATIONS);
   const store = createStore(db as unknown as DatabaseLike);
+  const snapshots = createSnapshots(db as unknown as DatabaseLike);
   const harvest = createHarvestBridge(bb);
 
   // What the retired sweep plugins knew about you, copied in once.
@@ -104,7 +106,7 @@ export default async function plugin(bb: BbPluginApi) {
   let gh: { path: string; client: Gh } | null = null;
   async function ghClient(): Promise<Gh> {
     const { ghPath } = await settings.get();
-    if (gh?.path !== ghPath) gh = { path: ghPath, client: createGh(createGhRunner(ghPath)) };
+    if (gh?.path !== ghPath) gh = { path: ghPath, client: createGh(createGhRunner(ghPath), Date.now, snapshots) };
     return gh.client;
   }
 
@@ -502,6 +504,7 @@ export default async function plugin(bb: BbPluginApi) {
   const shared = {
     db: db as unknown as DatabaseLike,
     contextStore: store,
+    snapshots,
     harvest,
     ghPath: async () => (await settings.get()).ghPath,
     contextChanged: publish,

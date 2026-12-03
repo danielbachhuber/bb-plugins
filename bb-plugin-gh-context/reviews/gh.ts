@@ -11,7 +11,9 @@ export type { GhRunner };
 import { fetchStacks, stackKey } from "@danielb/gh-shared/gh";
 
 import { classify } from "./classify.js";
-import type { RawSearchResponse, SweepResult } from "./types.js";
+import type { RawPullRequest, RawSearchResponse, SweepResult } from "./types.js";
+import { parsePullRequest, type PullRequestJson } from "../context/gh.js";
+import { toGhStack, type Snapshot } from "../context/snapshots.js";
 
 /**
  * `review-requested:@me`, not `user-review-requested:@me`. The two are not
@@ -54,6 +56,9 @@ query($q: String!, $limit: Int!) {
         headRefName
         repository { nameWithOwner }
         author { login }
+        state
+        body
+        closingIssuesReferences(first: 10) { nodes { number repository { name owner { login } } } }
         comments { totalCount }
         reviews(last: 100) {
           nodes { state submittedAt author { login } comments { totalCount } }
@@ -62,7 +67,7 @@ query($q: String!, $limit: Int!) {
           nodes {
             requestedReviewer {
               ... on User { login }
-              ... on Team { slug }
+              ... on Team { slug combinedSlug }
             }
           }
         }
@@ -128,6 +133,47 @@ export function parseSearch(raw: string): { viewer: string; nodes: RawSearchResp
 }
 
 /**
+ * A search hit in the shape `gh pr view --json` gives the banner, so the banner
+ * reads it the same way: reviews and requests as flat lists, a team named
+ * `org/team`, and the head commit's checks as the rollup's entries.
+ */
+export function toPullRequestJson(pr: RawPullRequest): PullRequestJson {
+  const owner = pr.repository?.nameWithOwner?.split("/")[0] ?? "";
+  return {
+    title: pr.title,
+    url: pr.url,
+    body: pr.body,
+    state: pr.state,
+    isDraft: pr.isDraft,
+    author: pr.author ?? null,
+    closingIssuesReferences: (pr.closingIssuesReferences?.nodes ?? []).filter((ref) => ref !== null),
+    reviews: (pr.reviews?.nodes ?? []).filter((review) => review !== null),
+    reviewRequests: (pr.reviewRequests?.nodes ?? []).flatMap((request): Array<{ login?: string; slug?: string }> => {
+      const reviewer = request?.requestedReviewer;
+      if (!reviewer) return [];
+      if (reviewer.combinedSlug) return [{ slug: reviewer.combinedSlug }];
+      if (reviewer.slug) return [{ slug: `${owner}/${reviewer.slug}` }];
+      return reviewer.login ? [{ login: reviewer.login }] : [];
+    }),
+    statusCheckRollup:
+      (pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? []).filter((entry) => entry !== null),
+    mergeable: pr.mergeable,
+  };
+}
+
+/** The banner's view of each search hit. */
+function snapshotsOf(found: readonly (RawPullRequest | null)[]): Snapshot[] {
+  const snapshots: Snapshot[] = [];
+  for (const pr of found) {
+    const repo = pr?.repository?.nameWithOwner;
+    if (!pr || !repo || typeof pr.number !== "number") continue;
+    const pullRequest = parsePullRequest(toPullRequestJson(pr));
+    if (pullRequest) snapshots.push({ repo, number: pr.number, pullRequest });
+  }
+  return snapshots;
+}
+
+/**
  * Narrows the sweep to the repositories checked out on this machine.
  *
  * Applied to the finished rows rather than the query: GitHub's search syntax
@@ -168,9 +214,13 @@ export async function runSweep(
   // One more call for the whole sweep: a stack's other layers are rarely in
   // this list, so it reads every open pull request in the rows' repositories.
   // A failure loses the chips, not the sweep.
+  const snapshots = snapshotsOf(found).filter((snapshot) => !scope || scope.allows(snapshot.repo));
   try {
     const stacks = await fetchStacks(gh, [...new Set(rows.map((row) => row.repo))].sort());
     for (const row of rows) row.stack = stacks.get(stackKey(row.repo, row.number)) ?? null;
+    for (const snapshot of snapshots) {
+      snapshot.stack = toGhStack(stacks.get(stackKey(snapshot.repo, snapshot.number)) ?? null);
+    }
   } catch {
     // Leave every row out of a stack.
   }
@@ -182,5 +232,6 @@ export async function runSweep(
     // machine holds the checkout has nothing to do with whether it was hit.
     truncated: found.length >= SEARCH_LIMIT,
     sweptAt: now(),
+    snapshots,
   };
 }

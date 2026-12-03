@@ -1,3 +1,4 @@
+import type { Snapshots } from "../context/snapshots.js";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -58,6 +59,8 @@ export const PULL_REQUESTS_LINK_ID = "pr-sweep";
 export interface PullRequestsShared {
   db: DatabaseLike;
   contextStore: ContextStore;
+  /** The banner reads the pull requests each sweep saves here. */
+  snapshots: Snapshots;
   harvest: ReturnType<typeof createHarvestBridge>;
   /** gh-context's own gh path setting. */
   ghPath: () => Promise<string>;
@@ -443,6 +446,7 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
         bb.log.warn(`stack lookup failed, kept the last sweep's stacks: ${result.stacksError}`);
       }
       store.replaceAll(result);
+      shared.snapshots.save(result.snapshots ?? [], result.sweptAt);
       for (const [repo, reason] of Object.entries(result.failureReasons ?? {})) {
         bb.log.warn(`could not refresh ${repo}: ${reason}`);
       }

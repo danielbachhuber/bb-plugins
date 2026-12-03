@@ -1,3 +1,4 @@
+import type { Snapshot } from "../context/snapshots.js";
 import type { CheckEntry, CheckOutcome, RollupEntry } from "@danielb/gh-shared/gh";
 import type { ChecksSummary, ReviewState as ReviewerState } from "sweep-ui/pull-request";
 import type { StackPosition } from "@danielb/gh-shared/gh";
@@ -106,6 +107,8 @@ export interface SweepResult {
   skippedRepos: string[];
   truncated: boolean;
   sweptAt: number;
+  /** The banner's view of each pull request found, which the page saves for it. */
+  snapshots?: Snapshot[];
 }
 
 // ---------------------------------------------------------------------------
@@ -118,7 +121,8 @@ export interface RawReviewRequestedEvent {
 }
 
 export interface RawReviewRequest {
-  requestedReviewer?: { login?: string; slug?: string } | null;
+  /** A team's `combinedSlug` is `org/team`, as the banner names it. */
+  requestedReviewer?: { login?: string; slug?: string; combinedSlug?: string } | null;
 }
 
 export interface RawReview {
@@ -162,6 +166,12 @@ export interface RawPullRequest {
   headRefName?: string;
   repository?: { nameWithOwner?: string } | null;
   author?: { login?: string } | null;
+  /** OPEN for every search hit; asked for so the banner can read the row. */
+  state?: string;
+  body?: string;
+  closingIssuesReferences?: {
+    nodes?: Array<{ number?: number; repository?: { name?: string; owner?: { login?: string } } } | null> | null;
+  } | null;
   comments?: { totalCount?: number } | null;
   reviews?: { nodes?: Array<RawReview | null> | null } | null;
   reviewRequests?: { nodes?: Array<RawReviewRequest | null> | null } | null;

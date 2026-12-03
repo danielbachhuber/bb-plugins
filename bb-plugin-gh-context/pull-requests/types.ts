@@ -1,3 +1,4 @@
+import type { Snapshot } from "../context/snapshots.js";
 import type { StackPosition } from "@danielb/gh-shared/gh";
 import type { CheckEntry, CheckOutcome } from "@danielb/gh-shared/gh";
 import type { ChecksSummary } from "sweep-ui/pull-request";
@@ -189,4 +190,6 @@ export interface SweepResult {
   sweptAt: number;
   /** Why the stack lookup failed, or null when it worked. */
   stacksError?: string | null;
+  /** The banner's view of each pull request swept, which the page saves for it. */
+  snapshots?: Snapshot[];
 }

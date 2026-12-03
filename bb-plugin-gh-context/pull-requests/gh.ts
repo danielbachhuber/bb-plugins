@@ -13,6 +13,8 @@ export type { GhRunner };
 
 import { classify } from "./classify.js";
 import type { ClassifiedRow, RawPullRequest, SweepResult } from "./types.js";
+import { parsePullRequest, type PullRequestJson } from "../context/gh.js";
+import { toGhStack, type Snapshot } from "../context/snapshots.js";
 
 
 export const PR_LIST_FIELDS = [
@@ -27,6 +29,10 @@ export const PR_LIST_FIELDS = [
   "additions", "deletions", "baseRefName",
   // The commit a dismissal of failing checks is recorded against.
   "headRefOid",
+  // The rest of what the banner shows, so it reads these pull requests from
+  // the sweep instead of asking gh again: the body and closing references it
+  // links issues through, and the state.
+  "body", "closingIssuesReferences", "state",
   // The node id the review-thread query looks the pull request up by.
   "id",
 ].join(",");
@@ -129,11 +135,16 @@ export async function runSweep(
   const failedRepos: string[] = [];
   const failureReasons: Record<string, string> = {};
   const ids: string[] = [];
+  const snapshots: Snapshot[] = [];
 
   for (const repo of repos) {
     try {
       const prs = await fetchRepoPullRequests(gh, repo);
       for (const pr of prs) if (pr.id) ids.push(pr.id);
+      for (const pr of prs) {
+        const pullRequest = parsePullRequest(pr as unknown as PullRequestJson);
+        if (pullRequest) snapshots.push({ repo, number: pr.number, pullRequest });
+      }
       rows.push(
         ...classify(prs, repo, {
           reviewerOptional: reviewerOptional?.(repo) ?? false,
@@ -171,11 +182,14 @@ export async function runSweep(
   try {
     const stacks = await fetchStacks(gh, repos);
     for (const row of rows) row.stack = stacks.get(stackKey(row.repo, row.number)) ?? null;
+    for (const snapshot of snapshots) {
+      snapshot.stack = toGhStack(stacks.get(stackKey(snapshot.repo, snapshot.number)) ?? null);
+    }
   } catch (error) {
     stacksError = ghFailure(error);
   }
 
-  return { rows, repos, failedRepos, failureReasons, skippedRepos, truncated, sweptAt: now(), stacksError };
+  return { rows, repos, failedRepos, failureReasons, skippedRepos, truncated, sweptAt: now(), stacksError, snapshots };
 }
 
 /**
