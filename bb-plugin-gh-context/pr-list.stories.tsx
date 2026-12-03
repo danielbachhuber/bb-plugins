@@ -594,11 +594,11 @@ function Frame({
 }
 
 /**
- * A typical day. The one with a thread is pinned at the top; the rest follow
- * newest first, each with a red banner naming what stops it or a green one
- * when it can merge, and the one awaiting review closes to one line at the
- * bottom. The one with a thread is stacked on the one ready to
- * merge, so each has a chip: "1 of 2 · base" and "2 of 2 · on #512".
+ * A typical day, in a section per run: ready to merge, working, and need you
+ * on the left, waiting and drafts on the right. Each row has a red banner
+ * naming what stops it or a green one when it can merge, and the one awaiting
+ * review closes to one line. The one with a thread is stacked on the one
+ * ready to merge, so each has a chip: "1 of 2 · base" and "2 of 2 · on #512".
  */
 export function Baseline() {
   return (
@@ -686,10 +686,10 @@ export function Stacks() {
 }
 
 /**
- * Every run the list can draw: needs you, ready to merge, working, drafts,
- * and waiting, including one stale after six days with its reviewer. The
- * one being worked on is on top and the waiting ones close to one line at the
- * bottom, the stale one first, and the rest are newest first. Then every flag in the banner, the list
+ * Every run the list can draw, each in its own section: ready to merge,
+ * working, and need you on the left, waiting and drafts on the right, newest
+ * first within each. The waiting ones close to one line, the one stale after
+ * six days with its reviewer first. Then every flag in the banner, the list
  * across two repositories, a thread being started with a timer running, and
  * the panel without Harvest.
  */

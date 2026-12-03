@@ -6,7 +6,7 @@ import type { Run, RunTone, SweepItem } from "./types";
 // Colors keyed by what they mean in every sweep: blue for new, red for late,
 // orange for work already under way. The grays are quiet on purpose, because
 // Next and Later rows are not asking for you yet.
-const COLORS: Record<RunTone, string> = {
+export const RUN_COLORS: Record<RunTone, string> = {
   new: "bg-[#2a78d6] dark:bg-[#3987e5]",
   late: "bg-[#d03b3b]",
   underway: "bg-[#ea7a0c] dark:bg-[#f08a24]",
@@ -43,7 +43,7 @@ export function SummarySquares({ runs, items, value, onChange, label = "Rows by 
           {/* A run not chosen fades while another one is. */}
           <span className={cn("flex flex-wrap gap-[2px] transition-opacity", value !== null && run.id !== value && "opacity-30")}>
             {runItems.map((item) => (
-              <span key={item.key} title={item.title} className={cn("size-3 rounded-[3px]", run.color ?? COLORS[run.tone])} />
+              <span key={item.key} title={item.title} className={cn("size-3 rounded-[3px]", run.color ?? RUN_COLORS[run.tone])} />
             ))}
           </span>
           <span className={cn("block text-xs text-muted-foreground group-hover:text-foreground", run.id === value && "text-foreground")}>

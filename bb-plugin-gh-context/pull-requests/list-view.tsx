@@ -672,8 +672,9 @@ export function PrListView({
               // Rows stay open, so each pull request shows its actions, except
               // the ones waiting on someone else, which close to one line.
               collapsible="later"
-              // Newest first with the minimized rows last, not grouped by tier.
+              // A section per run, newest first within each.
               order="given"
+              columns
               Link={UrlLink}
               renderStartThread={(item) => {
                 const row = rowsByKey.get(item.key);

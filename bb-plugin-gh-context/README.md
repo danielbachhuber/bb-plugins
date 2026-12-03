@@ -28,7 +28,9 @@ context banner, which it hides while **Hide bb's own banner** is on.
 The **Pull requests** page lists every open pull request you authored in the
 repositories checked out here. Each row is flagged with what needs you: a
 conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
-**Start thread** opens bb's composer with the skills those flags call for and
+The rows sit in sections, newest first within each: **Ready to merge**,
+**Working**, and **Need you** on the left, and **Waiting** and **Drafts**
+beside them, or below them in a narrow window. **Start thread** opens bb's composer with the skills those flags call for and
 runs the thread on the pull request's own branch.
 
 ### Review requests, ordered Now, Next, and Later

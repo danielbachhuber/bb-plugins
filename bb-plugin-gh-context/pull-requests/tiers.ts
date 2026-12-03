@@ -77,11 +77,11 @@ export interface TierInputs {
   now: number;
 }
 
-/** Every run in the order the summary draws them. */
+/** Every run in the order the summary and the sections draw them. */
 export const PR_RUNS: Run[] = [
   { id: "ready", label: "ready to merge", labelOne: "ready to merge", tone: "new", tier: "now" },
-  { id: "needs-you", label: "need you", labelOne: "needs you", tone: "late", tier: "now" },
   { id: "working", label: "working", labelOne: "working", tone: "underway", tier: "now" },
+  { id: "needs-you", label: "need you", labelOne: "needs you", tone: "late", tier: "now" },
   { id: "waiting", label: "waiting", labelOne: "waiting", tone: "later", tier: "later" },
   { id: "drafts", label: "drafts", labelOne: "draft", tone: "next", tier: "next" },
 ];

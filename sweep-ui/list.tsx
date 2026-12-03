@@ -6,7 +6,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { cn } from "./lib/cn";
 import { SweepRow, SweepStackLine, type SweepLinkProps } from "./row";
-import { SummarySquares } from "./summary";
+import { RUN_COLORS, SummarySquares } from "./summary";
 import type { Run, Stage, SweepItem, SweepStack, Tier } from "./types";
 
 export type { SweepLinkProps };
@@ -79,6 +79,13 @@ export interface SweepListProps {
   order?: "tier" | "given";
   /** Drawn on the summary squares' line, at its right end, such as a button acting on the list. */
   summaryAction?: ReactNode;
+  /**
+   * Draws the rows under a heading per run, in the runs' order, each run's rows
+   * in the order given: the Now runs in a wide column, and the Next and Later
+   * runs beside them on a wide window, or below on a narrow one. A stack whose
+   * rows sit in different runs is drawn as separate rows.
+   */
+  columns?: boolean;
 }
 
 const TIERS: Tier[] = ["now", "next", "later"];
@@ -104,6 +111,7 @@ export function SweepList({
   renderComments,
   order = "tier",
   summaryAction,
+  columns = false,
 }: SweepListProps) {
   const [filter, setFilter] = useState<string | null>(null);
   // Rows opened or closed by hand. Open state lives only as long as the panel.
@@ -217,6 +225,37 @@ export function SweepList({
     </li>
   );
 
+  if (columns) {
+    const groups = runs
+      .map((run) => ({ run, rows: shown.filter((item) => item.runId === run.id) }))
+      .filter((group) => group.rows.length > 0);
+    const section = ({ run, rows }: { run: Run; rows: SweepItem[] }) => (
+      <section key={run.id} aria-label={run.label} className="space-y-1.5">
+        <h3 className="flex items-center gap-2 px-1 text-sm">
+          <span className={cn("size-2.5 rounded-full", run.color ?? RUN_COLORS[run.tone])} />
+          <span className="font-medium">{sentence(rows.length === 1 ? run.labelOne : run.label)}</span>
+          <span className="tabular-nums text-muted-foreground">{rows.length}</span>
+        </h3>
+        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card px-4">
+          {groupStacks(rows).map((block) =>
+            "stack" in block ? stackFor(block.stack, block.rows) : rowFor(block.item, tierOfBlock(block)),
+          )}
+        </ul>
+      </section>
+    );
+    const wide = groups.filter((group) => group.run.tier === "now");
+    const side = groups.filter((group) => group.run.tier !== "now");
+    return (
+      <div className="space-y-3">
+        <SummarySquares runs={runs} items={items} value={active} onChange={setFilter} />
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          {wide.length ? <div className="min-w-0 space-y-5 lg:basis-3/5">{wide.map(section)}</div> : null}
+          {side.length ? <div className="min-w-0 space-y-5 lg:basis-2/5">{side.map(section)}</div> : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       {summaryAction ? (
@@ -249,6 +288,8 @@ export function SweepList({
     </div>
   );
 }
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 type Block = { item: SweepItem } | { stack: SweepStack; rows: SweepItem[] };
 

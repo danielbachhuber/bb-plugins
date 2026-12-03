@@ -193,8 +193,8 @@ describe("PR_RUNS", () => {
   it("has the runs, colours, and tiers the spec names, in list order", () => {
     expect(PR_RUNS.map(({ id, tone, tier }) => [id, tone, tier])).toEqual([
       ["ready", "new", "now"],
-      ["needs-you", "late", "now"],
       ["working", "underway", "now"],
+      ["needs-you", "late", "now"],
       ["waiting", "later", "later"],
       ["drafts", "next", "next"],
     ]);

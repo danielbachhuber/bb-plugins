@@ -319,7 +319,7 @@ describe("tiers", () => {
     expect(await within(await rowFor(slot, "Waiting item")).findByRole("button", { name: "Add note" })).toBeInTheDocument();
   });
 
-  it("draws the newest first, with the ones being worked on pinned on top and the minimized ones last, overdue first", async () => {
+  it("draws a section per run in the summary's order, newest first within each, overdue first among the waiting", async () => {
     const slot = render(
       listing({
         rows: [
@@ -333,7 +333,14 @@ describe("tiers", () => {
       }),
     );
     await slot.findByText("Overdue");
-    expect(titles(slot)).toEqual(["Working", "Draft", "Ready", "Conflict", "Overdue", "Waiting"]);
+    expect(titles(slot)).toEqual(["Ready", "Working", "Conflict", "Overdue", "Waiting", "Draft"]);
+    expect(slot.getAllByRole("region").map((section) => section.getAttribute("aria-label"))).toEqual([
+      "ready to merge",
+      "working",
+      "need you",
+      "waiting",
+      "drafts",
+    ]);
   });
 
   it("puts what stops the pull request in a red banner under the title", async () => {
