@@ -77,13 +77,13 @@ export interface TierInputs {
   now: number;
 }
 
-/** Every run in list order. */
+/** Every run in the order the summary draws them. */
 export const PR_RUNS: Run[] = [
-  { id: "needs-you", label: "need you", labelOne: "needs you", tone: "late", tier: "now" },
   { id: "ready", label: "ready to merge", labelOne: "ready to merge", tone: "new", tier: "now" },
+  { id: "needs-you", label: "need you", labelOne: "needs you", tone: "late", tier: "now" },
   { id: "working", label: "working", labelOne: "working", tone: "underway", tier: "now" },
-  { id: "drafts", label: "drafts", labelOne: "draft", tone: "next", tier: "next" },
   { id: "waiting", label: "waiting", labelOne: "waiting", tone: "later", tier: "later" },
+  { id: "drafts", label: "drafts", labelOne: "draft", tone: "next", tier: "next" },
 ];
 
 /** The track's stages, in order. `stageOf` returns an index into these. */

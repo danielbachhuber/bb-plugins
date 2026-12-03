@@ -192,11 +192,11 @@ describe("sortPrs", () => {
 describe("PR_RUNS", () => {
   it("has the runs, colours, and tiers the spec names, in list order", () => {
     expect(PR_RUNS.map(({ id, tone, tier }) => [id, tone, tier])).toEqual([
-      ["needs-you", "late", "now"],
       ["ready", "new", "now"],
+      ["needs-you", "late", "now"],
       ["working", "underway", "now"],
-      ["drafts", "next", "next"],
       ["waiting", "later", "later"],
+      ["drafts", "next", "next"],
     ]);
   });
 });
