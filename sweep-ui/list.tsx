@@ -87,6 +87,8 @@ export interface SweepListProps {
    * sit in different runs is drawn as separate rows.
    */
   sideRuns?: readonly string[];
+  /** Drawn at the right end of a run's heading, with `sideRuns` only, such as a button acting on the run's rows. */
+  renderSectionAction?: (run: Run, rows: SweepItem[]) => ReactNode;
 }
 
 const TIERS: Tier[] = ["now", "next", "later"];
@@ -113,6 +115,7 @@ export function SweepList({
   order = "tier",
   summaryAction,
   sideRuns,
+  renderSectionAction,
 }: SweepListProps) {
   const [filter, setFilter] = useState<string | null>(null);
   // Rows opened or closed by hand. Open state lives only as long as the panel.
@@ -243,11 +246,14 @@ export function SweepList({
       .filter((group) => group.rows.length > 0);
     const section = ({ run, rows }: { run: Run; rows: SweepItem[] }) => (
       <section key={run.id} aria-label={run.label} className="space-y-1.5">
-        <h3 className="flex items-center gap-2 px-1 text-sm">
-          <span className={cn("size-2.5 rounded-full", run.color ?? RUN_COLORS[run.tone])} />
-          <span className="font-medium">{sentence(rows.length === 1 ? run.labelOne : run.label)}</span>
-          <span className="tabular-nums text-muted-foreground">{rows.length}</span>
-        </h3>
+        <div className="flex min-h-7 items-center gap-2 px-1">
+          <h3 className="flex items-center gap-2 text-sm">
+            <span className={cn("size-2.5 rounded-full", run.color ?? RUN_COLORS[run.tone])} />
+            <span className="font-medium">{sentence(rows.length === 1 ? run.labelOne : run.label)}</span>
+            <span className="tabular-nums text-muted-foreground">{rows.length}</span>
+          </h3>
+          {renderSectionAction ? <div className="ml-auto">{renderSectionAction(run, rows)}</div> : null}
+        </div>
         <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card px-4">
           {groupStacks(rows).map((block) =>
             "stack" in block ? stackFor(block.stack, block.rows) : rowFor(block.item, tierOfBlock(block)),
