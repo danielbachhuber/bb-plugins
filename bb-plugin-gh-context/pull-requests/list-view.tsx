@@ -623,7 +623,7 @@ export function PrListView({
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-5">
-        <div className="mx-auto w-full max-w-6xl space-y-5">
+        <div className="mx-auto w-full max-w-7xl space-y-5 2xl:max-w-[112rem]">
           {listing.lastError ? (
             <SweepErrorBanner title="The last sweep failed.">{listing.lastError}</SweepErrorBanner>
           ) : null}
