@@ -240,7 +240,7 @@ describe("reviewers", () => {
 
 describe("pages", () => {
   it("registers a nav panel for each page, with the Milestones icon under gh-context's id", () => {
-    expect(app.navPanels.map((panel) => panel.path)).toEqual(["pull-requests", "reviews", "issues", "milestones", "dashboard"]);
+    expect(app.navPanels.map((panel) => panel.path)).toEqual(["dashboard", "milestones", "issues", "pull-requests", "reviews"]);
     expect(app.navPanels.find((panel) => panel.path === "milestones")!.icon).toBe("gh-context/milestone");
   });
 });
