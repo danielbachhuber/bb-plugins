@@ -354,4 +354,29 @@ export const MIGRATIONS = [
      stack_known INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY (repo, number)
    )`,
+  // --- One record per pull request ---
+  // The Pull requests page, the Reviews page, and the banner all read and
+  // write these. Each group of fields has its own fetch time, and a group is
+  // replaced only by a newer answer. Repositories are lowercased.
+  `CREATE TABLE IF NOT EXISTS pull_requests (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     core TEXT, core_at INTEGER,
+     checks TEXT, checks_at INTEGER,
+     mergeability TEXT, mergeability_at INTEGER,
+     reviews TEXT, reviews_at INTEGER,
+     comments TEXT, comments_at INTEGER,
+     stack TEXT, stack_at INTEGER,
+     PRIMARY KEY (repo, number)
+   )`,
+  // Which pull requests are on each page's list, with what only that page
+  // reads. The repository is as GitHub writes it.
+  `CREATE TABLE IF NOT EXISTS pull_request_lists (
+     list TEXT NOT NULL,
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     extra TEXT NOT NULL,
+     PRIMARY KEY (list, repo, number)
+   )`,
+  ...["pull_request_rows", "review_rows", "pull_request_snapshots"].map((table) => `DROP TABLE IF EXISTS ${table}`),
 ];

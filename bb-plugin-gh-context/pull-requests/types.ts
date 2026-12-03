@@ -1,4 +1,4 @@
-import type { Snapshot } from "../context/snapshots.js";
+import type { ListMember, PullRequestRecord } from "../context/pull-request-record.js";
 import type { StackPosition } from "@danielb/gh-shared/gh";
 import type { CheckEntry, CheckOutcome } from "@danielb/gh-shared/gh";
 import type { ChecksSummary } from "sweep-ui/pull-request";
@@ -158,6 +158,13 @@ export interface RawPullRequest {
   deletions?: number;
   baseRefName?: string;
   headRefOid?: string;
+  headRefName?: string;
+  createdAt?: string;
+  changedFiles?: number;
+  body?: string;
+  /** OPEN, CLOSED, or MERGED. */
+  state?: string;
+  closingIssuesReferences?: Array<{ number?: number; repository?: { name?: string; owner?: { login?: string } } }>;
   statusCheckRollup: Array<{
     __typename?: string;
     name?: string;
@@ -190,6 +197,20 @@ export interface SweepResult {
   sweptAt: number;
   /** Why the stack lookup failed, or null when it worked. */
   stacksError?: string | null;
-  /** The banner's view of each pull request swept, which the page saves for it. */
-  snapshots?: Snapshot[];
+  /** Every pull request swept, for the shared table. */
+  records?: PullRequestRecord[];
+  /** What only this page reads about each row, stored on its list. */
+  extras?: Array<ListMember<AuthoredExtra>>;
+}
+
+/** What the Pull requests page keeps about a row beyond its pull request's record. */
+export interface AuthoredExtra {
+  unresolvedThreads: number;
+  outdatedThreads: number;
+  repliedThreads: number;
+  unansweredBy: string[];
+  inlineComments?: number;
+  /** Whether the row's repository runs checks at all; see repoRunsChecks. */
+  repoHasChecks: boolean;
+  reviewerOptional: boolean;
 }

@@ -1,4 +1,4 @@
-import type { Snapshot } from "../context/snapshots.js";
+import type { ListMember, PullRequestRecord } from "../context/pull-request-record.js";
 import type { CheckEntry, CheckOutcome, RollupEntry } from "@danielb/gh-shared/gh";
 import type { ChecksSummary, ReviewState as ReviewerState } from "sweep-ui/pull-request";
 import type { StackPosition } from "@danielb/gh-shared/gh";
@@ -107,8 +107,15 @@ export interface SweepResult {
   skippedRepos: string[];
   truncated: boolean;
   sweptAt: number;
-  /** The banner's view of each pull request found, which the page saves for it. */
-  snapshots?: Snapshot[];
+  /** Every pull request found, for the shared table. */
+  records?: PullRequestRecord[];
+  /** The review-request timeline of each row, which only this page reads. */
+  extras?: Array<ListMember<ReviewRequestedExtra>>;
+}
+
+export interface ReviewRequestedExtra {
+  viewer: string;
+  timeline: RawReviewRequestedEvent[];
 }
 
 // ---------------------------------------------------------------------------
@@ -127,6 +134,7 @@ export interface RawReviewRequest {
 
 export interface RawReview {
   state?: string;
+  body?: string | null;
   submittedAt?: string | null;
   author?: { login?: string } | null;
   /** The inline comments the review posted, replies included. */
@@ -152,13 +160,19 @@ export interface RawStatusCheckRollup {
 }
 
 export interface RawPullRequest {
+  /** The GraphQL node id. */
+  id?: string;
   number?: number;
   title?: string;
   url?: string;
   isDraft?: boolean;
   /** MERGEABLE, CONFLICTING, or UNKNOWN while GitHub is still working it out. */
   mergeable?: string;
+  mergeStateStatus?: string;
   createdAt?: string;
+  updatedAt?: string;
+  headRefOid?: string;
+  reviewDecision?: string | null;
   additions?: number;
   deletions?: number;
   changedFiles?: number;
@@ -172,8 +186,13 @@ export interface RawPullRequest {
   closingIssuesReferences?: {
     nodes?: Array<{ number?: number; repository?: { name?: string; owner?: { login?: string } } } | null> | null;
   } | null;
-  comments?: { totalCount?: number } | null;
+  comments?: {
+    totalCount?: number;
+    nodes?: Array<{ author?: { login?: string } | null; createdAt?: string } | null> | null;
+  } | null;
   reviews?: { nodes?: Array<RawReview | null> | null } | null;
+  /** Each reviewer's newest review, as GitHub settles it. */
+  latestReviews?: { nodes?: Array<RawReview | null> | null } | null;
   reviewRequests?: { nodes?: Array<RawReviewRequest | null> | null } | null;
   timelineItems?: { nodes?: Array<RawReviewRequestedEvent | null> | null } | null;
   commits?: {

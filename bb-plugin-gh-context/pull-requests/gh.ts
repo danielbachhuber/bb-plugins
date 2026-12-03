@@ -11,31 +11,21 @@ import {
 export { GhUnavailableError, REPO_SLUG_PATTERN, createGhRunner };
 export type { GhRunner };
 
-import { classify } from "./classify.js";
-import type { ClassifiedRow, RawPullRequest, SweepResult } from "./types.js";
-import { parsePullRequest, type PullRequestJson } from "../context/gh.js";
-import { toGhStack, type Snapshot } from "../context/snapshots.js";
+import { classify, repoRunsChecks } from "./classify.js";
+import type { AuthoredExtra, ClassifiedRow, RawPullRequest, SweepResult } from "./types.js";
+import {
+  PULL_REQUEST_FIELDS,
+  recordFromGh,
+  type ListMember,
+  type PullRequestRecord,
+} from "../context/pull-request-record.js";
 
 
-export const PR_LIST_FIELDS = [
-  "number", "title", "url", "author", "isDraft", "mergeable", "mergeStateStatus",
-  "reviewRequests", "latestReviews", "reviews", "reviewDecision", "statusCheckRollup",
-  // Who spoke last: an approved PR whose newest comment is not the author's is
-  // usually waiting on a reply, and that is invisible in the review states.
-  "comments",
-  // How long a pull request has sat with its reviewers, for the stale flag.
-  "updatedAt",
-  // The row's size and the branch a conflict is with.
-  "additions", "deletions", "baseRefName",
-  // The commit a dismissal of failing checks is recorded against.
-  "headRefOid",
-  // The rest of what the banner shows, so it reads these pull requests from
-  // the sweep instead of asking gh again: the body and closing references it
-  // links issues through, and the state.
-  "body", "closingIssuesReferences", "state",
-  // The node id the review-thread query looks the pull request up by.
-  "id",
-].join(",");
+/**
+ * Everything the shared pull request record holds, so this sweep fills every
+ * group of it, and the banner and the Reviews page read what it fetched.
+ */
+export const PR_LIST_FIELDS = PULL_REQUEST_FIELDS;
 
 const SEARCH_LIMIT = 100;
 
@@ -135,21 +125,31 @@ export async function runSweep(
   const failedRepos: string[] = [];
   const failureReasons: Record<string, string> = {};
   const ids: string[] = [];
-  const snapshots: Snapshot[] = [];
+  const records: PullRequestRecord[] = [];
+  const extras: Array<ListMember<AuthoredExtra>> = [];
 
   for (const repo of repos) {
     try {
       const prs = await fetchRepoPullRequests(gh, repo);
       for (const pr of prs) if (pr.id) ids.push(pr.id);
+      const optional = reviewerOptional?.(repo) ?? false;
+      const repoHasChecks = repoRunsChecks(prs);
       for (const pr of prs) {
-        const pullRequest = parsePullRequest(pr as unknown as PullRequestJson);
-        if (pullRequest) snapshots.push({ repo, number: pr.number, pullRequest });
+        records.push(recordFromGh(repo, pr));
+        extras.push({
+          repo,
+          number: pr.number,
+          extra: {
+            unresolvedThreads: 0,
+            outdatedThreads: 0,
+            repliedThreads: 0,
+            unansweredBy: [],
+            repoHasChecks,
+            reviewerOptional: optional,
+          },
+        });
       }
-      rows.push(
-        ...classify(prs, repo, {
-          reviewerOptional: reviewerOptional?.(repo) ?? false,
-        }),
-      );
+      rows.push(...classify(prs, repo, { reviewerOptional: optional }));
     } catch (error) {
       if (error instanceof GhUnavailableError) throw error;
       failedRepos.push(repo);
@@ -170,6 +170,15 @@ export async function runSweep(
       row.unansweredBy = found.unansweredBy;
       row.inlineComments = found.inlineComments;
     }
+    for (const { repo, number, extra } of extras) {
+      const found = counts.get(threadKey(repo, number));
+      if (!found) continue;
+      extra.unresolvedThreads = found.unresolved;
+      extra.outdatedThreads = found.outdated;
+      extra.repliedThreads = found.replied;
+      extra.unansweredBy = found.unansweredBy;
+      extra.inlineComments = found.inlineComments;
+    }
   } catch {
     // Leave the counts at zero.
   }
@@ -182,24 +191,12 @@ export async function runSweep(
   try {
     const stacks = await fetchStacks(gh, repos);
     for (const row of rows) row.stack = stacks.get(stackKey(row.repo, row.number)) ?? null;
-    for (const snapshot of snapshots) {
-      snapshot.stack = toGhStack(stacks.get(stackKey(snapshot.repo, snapshot.number)) ?? null);
-    }
+    for (const record of records) record.stack = stacks.get(stackKey(record.repo, record.number)) ?? null;
   } catch (error) {
     stacksError = ghFailure(error);
   }
 
-  return { rows, repos, failedRepos, failureReasons, skippedRepos, truncated, sweptAt: now(), stacksError, snapshots };
-}
-
-/**
- * Gives each row the stack it had in the last stored sweep, for a sweep whose
- * stack lookup failed. A stale stack draws the group as it was a few minutes
- * ago, which is closer to right than drawing every pull request on its own.
- */
-export function keepStacks(rows: ClassifiedRow[], previous: readonly ClassifiedRow[]): void {
-  const before = new Map(previous.map((row) => [stackKey(row.repo, row.number), row.stack ?? null]));
-  for (const row of rows) row.stack = before.get(stackKey(row.repo, row.number)) ?? null;
+  return { rows, repos, failedRepos, failureReasons, skippedRepos, truncated, sweptAt: now(), stacksError, records, extras };
 }
 
 /** A failed gh call in one line: its stderr when it has one, else the message. */

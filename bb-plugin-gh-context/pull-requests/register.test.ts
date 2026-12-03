@@ -8,6 +8,7 @@ import {
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { createStore } from "./store.js";
+import { seedAuthored } from "../context/test-seed.js";
 import plugin from "../server.js";
 
 function createFakePluginHost(options: Parameters<typeof createHost>[0] = {}) {
@@ -241,7 +242,7 @@ describe("workOnThisSubmit is one thread per pull request", () => {
     await plugin(fixture.bb);
 
     // Seed a row the way a sweep would, through the plugin's own database.
-    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(fixture.bb.storage.database(), "acme/widgets", [
       seedRow(),
     ] as never);
     return fixture;
@@ -385,7 +386,7 @@ describe("workOnThisSubmit is one thread per pull request", () => {
       },
     });
     await plugin(bb);
-    createStore(bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(bb.storage.database(), "acme/widgets", [
       { ...seedRow(), flags: ["ci-failing"] },
     ] as never);
 
@@ -411,7 +412,7 @@ describe("workOnThisSubmit is one thread per pull request", () => {
       },
     });
     await plugin(bb);
-    createStore(bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(bb.storage.database(), "acme/widgets", [
       seedRow(),
     ] as never);
 
@@ -454,7 +455,7 @@ describe("workOnThisSubmit is one thread per pull request", () => {
       },
     });
     await plugin(bb);
-    createStore(bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(bb.storage.database(), "acme/widgets", [
       seedRow(),
     ] as never);
 
@@ -500,7 +501,7 @@ describe("permission mode", () => {
       },
     });
     await plugin(fixture.bb);
-    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(fixture.bb.storage.database(), "acme/widgets", [
       seedRow(),
     ] as never);
     return fixture;
@@ -555,7 +556,7 @@ describe("archiveThread", () => {
       },
     });
     await plugin(fixture.bb);
-    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(fixture.bb.storage.database(), "acme/widgets", [
       { ...seedRow(), flags: [], group: "clean" },
     ] as never);
 
@@ -636,7 +637,7 @@ describe("a restored thread", () => {
       },
     });
     await plugin(bb);
-    createStore(bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(bb.storage.database(), "acme/widgets", [
       seedRow(),
     ] as never);
 
@@ -681,7 +682,7 @@ describe("notes, seen counts, and the stale setting", () => {
       },
     });
     await plugin(fixture.bb);
-    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(fixture.bb.storage.database(), "acme/widgets", [
       { ...seedRow(), updatedAt: 1_700_000_000_000, commentsCount: 0, ...overrides },
     ] as never);
     return fixture;
@@ -710,22 +711,6 @@ describe("notes, seen counts, and the stale setting", () => {
   it("falls back to three days when the stale setting is not a positive number", async () => {
     const { harness } = await seededHost({}, { pullRequestsStaleAfterDays: "soon" });
     expect((await harness.behavior.callRpc("pullRequests.listRows", null)).staleAfterDays).toBe(3);
-  });
-
-  it("reads a row stored before updatedAt existed as updated at the last sweep, so it is not stale", async () => {
-    const { bb, harness } = await seededHost({ updatedAt: undefined, commentsCount: undefined });
-    const store = createStore(bb.storage.database() as never);
-    store.replaceAll({
-      rows: store.readRows(),
-      repos: ["acme/widgets"],
-      failedRepos: [],
-      skippedRepos: [],
-      truncated: false,
-      sweptAt: 1_750_000_000_000,
-    });
-    const row = (await harness.behavior.callRpc("pullRequests.listRows", null)).rows[0]!;
-    expect(row.updatedAt).toBe(1_750_000_000_000);
-    expect(row.commentsCount).toBe(0);
   });
 
   it("saves a note and lists it with the row", async () => {
@@ -762,8 +747,7 @@ describe("notes, seen counts, and the stale setting", () => {
     expect(await listed()).toMatchObject({ flags: [], group: "clean", dismissedChecks: ["validate"] });
 
     const store = createStore(bb.storage.database() as never);
-    store.replaceRepoRows(
-      "acme/widgets",
+    seedAuthored(bb.storage.database(), "acme/widgets",
       store.readRows().map((row) => ({ ...row, headSha: "def456" })),
     );
     expect(await listed()).toMatchObject({ flags: ["ci-failing"] });
@@ -791,8 +775,7 @@ describe("notes, seen counts, and the stale setting", () => {
     const { bb, harness } = await seededHost({ commentsCount: 2 });
     const store = createStore(bb.storage.database() as never);
     store.recordSeen(store.readRows(), 1);
-    store.replaceRepoRows(
-      "acme/widgets",
+    seedAuthored(bb.storage.database(), "acme/widgets",
       store.readRows().map((row) => ({ ...row, commentsCount: 5 })),
     );
     expect((await harness.behavior.callRpc("pullRequests.listRows", null)).rows[0]!.newComments).toBe(3);
@@ -810,15 +793,6 @@ describe("notes, seen counts, and the stale setting", () => {
   it("refuses to mark a pull request the sweep does not have", async () => {
     const { harness } = await seededHost();
     expect(await harness.behavior.callRpc("pullRequests.markSeen", { repo: "acme/widgets", number: 41 })).toEqual({ ok: false });
-  });
-
-  it("records nothing when a row stored before the count existed is opened", async () => {
-    // Recording 0 would make every comment on it read as new once the next
-    // sweep stores the real count.
-    const { bb, harness } = await seededHost({ commentsCount: undefined });
-    expect(await harness.behavior.callRpc("pullRequests.markSeen", { repo: "acme/widgets", number: 42 })).toEqual({ ok: true });
-    await workOnThis(harness, { repo: "acme/widgets", number: 42 });
-    expect(createStore(bb.storage.database() as never).seenCounts().has("acme/widgets#42")).toBe(false);
   });
 
   it("marks the pull request seen when a thread is started for it", async () => {
@@ -909,7 +883,7 @@ describe("the thread's diff base", () => {
       },
     });
     await plugin(fixture.bb);
-    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(fixture.bb.storage.database(), "acme/widgets", [
       { ...seedRow(), baseRefName: "feat/base" },
     ] as never);
     return fixture;
@@ -965,7 +939,7 @@ describe("resolveConflictsStart", () => {
       },
     });
     await plugin(fixture.bb);
-    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+    seedAuthored(fixture.bb.storage.database(), "acme/widgets", [
       seedRow(),
       { ...seedRow(), number: 43, title: "Rename the widget table" },
       { ...seedRow(), number: 44, flags: ["ci-failing"] },

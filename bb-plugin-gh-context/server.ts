@@ -1,7 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { CheckEntry } from "@danielb/gh-shared/gh";
 import { createGhRunner, readGitRemoteUrls } from "@danielb/gh-shared/gh";
-import { environmentPullRequest, markPullRequestReady, mergePullRequest } from "@danielb/gh-shared/pr-status";
+import { environmentPullRequest, markPullRequestReady, mergePullRequest, type StatusPullRequest } from "@danielb/gh-shared/pr-status";
 import { createHarvestBridge } from "bb-plugin-harvest/bridge";
 import {
   rpcContract,
@@ -14,7 +14,8 @@ import {
   type ThreadContext,
 } from "./context/contract.js";
 import { createGh, myReview, type Gh } from "./context/gh.js";
-import { createSnapshots } from "./context/snapshots.js";
+import { createPullRequestTable, type DatabaseLike as TableDatabase } from "./context/pull-request-record.js";
+import { summarizeChecks } from "./context/checks.js";
 import {
   githubRepoFromRemote,
   mergeBaseToFollow,
@@ -87,7 +88,7 @@ export default async function plugin(bb: BbPluginApi) {
   const db = bb.storage.database();
   bb.storage.migrate(db, MIGRATIONS);
   const store = createStore(db as unknown as DatabaseLike);
-  const snapshots = createSnapshots(db as unknown as DatabaseLike);
+  const pullRequests = createPullRequestTable(db as unknown as TableDatabase);
   const harvest = createHarvestBridge(bb);
 
   // What the retired sweep plugins knew about you, copied in once.
@@ -106,7 +107,7 @@ export default async function plugin(bb: BbPluginApi) {
   let gh: { path: string; client: Gh } | null = null;
   async function ghClient(): Promise<Gh> {
     const { ghPath } = await settings.get();
-    if (gh?.path !== ghPath) gh = { path: ghPath, client: createGh(createGhRunner(ghPath), Date.now, snapshots) };
+    if (gh?.path !== ghPath) gh = { path: ghPath, client: createGh(createGhRunner(ghPath), Date.now, pullRequests) };
     return gh.client;
   }
 
@@ -214,6 +215,15 @@ export default async function plugin(bb: BbPluginApi) {
     stack: ContextStack | null;
     checkList: CheckEntry[] | null;
   }> {
+    const { fetched, ...rest } = await recordFor(ref);
+    return {
+      ...rest,
+      checkList: fetched?.checkList ?? null,
+    };
+  }
+
+  /** The pull request's shared record as the banner reads it, with the viewer's review and its stack. */
+  async function recordFor(ref: IssueRef) {
     const client = await ghClient();
     const [fetched, viewer, requested, stack] = await Promise.all([
       client.pullRequest(ref),
@@ -223,13 +233,51 @@ export default async function plugin(bb: BbPluginApi) {
       client.reviewRequested(),
       client.stack(ref),
     ]);
-    if (!fetched) return { myReview: null, reviewers: null, stack, checkList: null };
     return {
-      myReview: myReview(fetched, viewer, requested?.includes(`${ref.repo}#${ref.number}`) ?? false),
-      reviewers: fetched.reviewers,
+      fetched,
+      myReview: fetched ? myReview(fetched, viewer, requested?.includes(`${ref.repo}#${ref.number}`) ?? false) : null,
+      reviewers: fetched?.reviewers ?? null,
       stack,
-      checkList: fetched.checkList,
     };
+  }
+
+  /** When each pull request was last refreshed because bb's PR status disagreed with its record. */
+  const refreshedAt = new Map<string, number>();
+  const REFRESH_EVERY_MS = 60_000;
+
+  /**
+   * Saves what bb's PR status knows about a thread's pull request into the
+   * shared record, so the pages show it too. bb reads GitHub on its own
+   * schedule and is often newer than the last sweep: its mergeability is
+   * written as is, and when its checks or its update time disagree with the
+   * record, the record is fetched again from \`gh\`, at most once a minute.
+   */
+  async function syncFromPrStatus(ref: IssueRef, pr: StatusPullRequest): Promise<void> {
+    const now = Date.now();
+    const mergeability = pr.mergeability as { mergeable: string | null; mergeStateStatus?: string };
+    pullRequests.writeMergeability(
+      ref.repo,
+      ref.number,
+      {
+        mergeable: mergeability.mergeable ?? "UNKNOWN",
+        ...(mergeability.mergeStateStatus ? { mergeStateStatus: mergeability.mergeStateStatus } : {}),
+      },
+      now,
+    );
+    const stored = pullRequests.get(ref.repo, ref.number);
+    const checks = summarizeChecks(stored?.checks?.statusCheckRollup);
+    const bbUpdated = Date.parse((pr as { updatedAt?: string }).updatedAt ?? "") || 0;
+    const storedUpdated = Date.parse(stored?.core?.updatedAt ?? "") || 0;
+    const stale =
+      !stored?.core ||
+      bbUpdated > storedUpdated ||
+      checks.totalCount !== pr.checks.totalCount ||
+      checks.failedCount !== pr.checks.failedCount ||
+      checks.pendingCount !== pr.checks.pendingCount;
+    const key = `${ref.repo}#${ref.number}`;
+    if (!stale || now - (refreshedAt.get(key) ?? 0) < REFRESH_EVERY_MS) return;
+    refreshedAt.set(key, now);
+    await (await ghClient()).pullRequest(ref, { refresh: true });
   }
 
   async function pullRequestFor(
@@ -243,6 +291,9 @@ export default async function plugin(bb: BbPluginApi) {
           const pr = result.pullRequest;
           const ref = refFromUrl(pr.url);
           if (ref) {
+            const prRef = { repo: ref.repo, number: pr.number };
+            await syncFromPrStatus(prRef, pr);
+            const { fetched, ...rest } = await recordFor(prRef);
             return {
               baseRefName: pr.baseRefName,
               pullRequest: {
@@ -252,12 +303,15 @@ export default async function plugin(bb: BbPluginApi) {
                 url: pr.url,
                 state: pr.state,
                 attention: pr.attention,
-                checks: pr.checks,
+                // The shared record's, which the pages show too, now that bb's
+                // answer is in it; bb's own while \`gh\` cannot say.
+                checks: fetched?.checks ?? pr.checks,
                 // What bb itself offers merge on. A conflicting or blocked pull
                 // request would only fail, so it gets no button.
                 canMerge: pr.mergeability.state === "mergeable",
-                conflicted: pr.mergeability.mergeable === "CONFLICTING",
-                ...(await fromGh({ repo: ref.repo, number: pr.number })),
+                conflicted: fetched ? fetched.conflicted : pr.mergeability.mergeable === "CONFLICTING",
+                ...rest,
+                checkList: fetched?.checkList ?? null,
               },
             };
           }
@@ -504,7 +558,6 @@ export default async function plugin(bb: BbPluginApi) {
   const shared = {
     db: db as unknown as DatabaseLike,
     contextStore: store,
-    snapshots,
     harvest,
     ghPath: async () => (await settings.get()).ghPath,
     contextChanged: publish,

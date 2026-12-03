@@ -4,6 +4,7 @@ import { MIGRATIONS } from "../migrations.js";
 import { createStore } from "./store.js";
 import type { ClassifiedRow, SweepResult } from "./types.js";
 import { NOW } from "./fixtures.js";
+import { reviewSweep } from "../context/test-seed.js";
 
 function freshStore() {
   const db = new Database(":memory:");
@@ -29,26 +30,19 @@ function row(overrides: Partial<ClassifiedRow> = {}): ClassifiedRow {
 }
 
 function result(rows: ClassifiedRow[], overrides: Partial<SweepResult> = {}): SweepResult {
-  return { rows, skippedRepos: [], truncated: false, sweptAt: NOW, ...overrides };
+  return { rows, skippedRepos: [], truncated: false, sweptAt: NOW, ...reviewSweep(rows), ...overrides };
 }
 
 describe("store", () => {
-  it("round-trips a row with its reviewer list and nested size intact", () => {
+  it("classifies each row from its shared record and timeline when read", () => {
     const store = freshStore();
-    store.replaceAll(
-      result([
-        row({
-          state: "re-review",
-          lastReviewedAt: NOW - 999,
-          requestedReviewers: ["you", "platform"],
-        }),
-      ]),
-    );
+    store.replaceAll(result([row({ lastReviewedAt: NOW - 86_400_000 * 9 })]));
     expect(store.readRows()[0]).toMatchObject({
       repo: "acme/widgets",
       state: "re-review",
-      lastReviewedAt: NOW - 999,
-      requestedReviewers: ["you", "platform"],
+      lastReviewedAt: NOW - 86_400_000 * 9,
+      requestedAt: NOW - 86_400_000 * 4,
+      requestedReviewers: ["you"],
       size: { additions: 40, changedFiles: 3 },
     });
   });
@@ -160,12 +154,6 @@ describe("store", () => {
       store.recordFirstSeen([row({ number: 12, comments: 5 })], 1);
       store.recordFirstSeen([row({ number: 12, comments: 8 })], 2);
       expect(store.seenCounts().get("acme/widgets#12")).toBe(5);
-    });
-
-    it("reads a row stored before the count existed as zero comments", () => {
-      const store = freshStore();
-      store.recordFirstSeen([row({ number: 12 })], 1);
-      expect(store.seenCounts().get("acme/widgets#12")).toBe(0);
     });
 
     it("moves the count up to the current one when the pull request is opened", () => {

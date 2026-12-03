@@ -1,4 +1,3 @@
-import type { Snapshots } from "../context/snapshots.js";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -18,7 +17,7 @@ import type { Store as ContextStore } from "../context/store.js";
 import { rpcContract } from "./contract.js";
 import { createSyncUsage, fetchFeedback } from "@danielb/gh-shared/gh";
 import { prepareForPullRequest, runGit } from "@danielb/gh-shared/projects";
-import { GhUnavailableError, REPO_SLUG_PATTERN, createGhRunner, keepStacks, runSweep } from "./gh.js";
+import { GhUnavailableError, REPO_SLUG_PATTERN, createGhRunner, runSweep } from "./gh.js";
 import { buildPromptParts, headerItem, suggestedSkills, trailerItem } from "./prompt.js";
 import {
   actionSummary,
@@ -61,7 +60,6 @@ export interface PullRequestsShared {
   db: DatabaseLike;
   contextStore: ContextStore;
   /** The banner reads the pull requests each sweep saves here. */
-  snapshots: Snapshots;
   harvest: ReturnType<typeof createHarvestBridge>;
   /** gh-context's own gh path setting. */
   ghPath: () => Promise<string>;
@@ -442,12 +440,12 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
       // A stopped sweep's repositories all read as failed. Keep the last
       // listing rather than storing that.
       if (signal?.aborted) return { ok: false, error: "Sweep stopped." };
+      // The stacks are left out of the records then, so the shared table
+      // keeps the ones it had.
       if (result.stacksError) {
-        keepStacks(result.rows, store.readRows());
         bb.log.warn(`stack lookup failed, kept the last sweep's stacks: ${result.stacksError}`);
       }
       store.replaceAll(result);
-      shared.snapshots.save(result.snapshots ?? [], result.sweptAt);
       for (const [repo, reason] of Object.entries(result.failureReasons ?? {})) {
         bb.log.warn(`could not refresh ${repo}: ${reason}`);
       }

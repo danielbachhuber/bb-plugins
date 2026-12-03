@@ -9,6 +9,7 @@ import {
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { createStore } from "./store.js";
+import { seedReviews } from "../context/test-seed.js";
 import type { ClassifiedRow } from "./types.js";
 import plugin from "../server.js";
 
@@ -66,11 +67,12 @@ async function seededHost(
   });
   await plugin(fixture.bb);
   createStore(fixture.bb.storage.database() as never).replaceAll({
-    rows: [seedRow(options.row)],
+    rows: [],
     skippedRepos: [],
     truncated: false,
     sweptAt: Date.parse("2026-03-10T12:00:00Z"),
   });
+  seedReviews(fixture.bb.storage.database(), [seedRow(options.row)]);
   return { ...fixture, liveThreads };
 }
 
@@ -623,23 +625,14 @@ describe("notes and seen counts", () => {
     });
   });
 
-  it("reads a row stored before the count existed as having none", async () => {
-    const { harness } = await seededHost();
-    expect((await harness.behavior.callRpc("reviews.listRows", null)).rows[0]!.comments).toBe(0);
-  });
-
   it("lists each row's checks and other reviewers", async () => {
     const checks = { pass: 5, fail: 1, skip: 0, pending: 0, cancelled: 0, total: 6 };
     const reviewers = [{ login: "hubber", state: "approved" as const, team: false }];
     const { harness } = await seededHost({ row: { checks, reviewers } });
-    expect((await harness.behavior.callRpc("reviews.listRows", null)).rows[0]).toMatchObject({ checks, reviewers });
-  });
-
-  it("reads a row stored before checks and reviewers existed as having none", async () => {
-    const { harness } = await seededHost();
     expect((await harness.behavior.callRpc("reviews.listRows", null)).rows[0]).toMatchObject({
-      checks: { pass: 0, fail: 0, skip: 0, pending: 0, cancelled: 0, total: 0 },
-      reviewers: [],
+      checks,
+      // You first, since the row asks for your review.
+      reviewers: [{ login: "you", state: "pending", team: false }, ...reviewers],
     });
   });
 
@@ -699,12 +692,7 @@ describe("notes and seen counts", () => {
     const { bb, harness } = await seededHost({ row: { comments: 2 } });
     const store = createStore(bb.storage.database() as never);
     store.recordFirstSeen(store.readRows(), 1);
-    store.replaceAll({
-      rows: [seedRow({ comments: 5 })],
-      skippedRepos: [],
-      truncated: false,
-      sweptAt: 2,
-    });
+    seedReviews(bb.storage.database(), [seedRow({ comments: 5 })], 2);
     expect((await harness.behavior.callRpc("reviews.listRows", null)).rows[0]!.newComments).toBe(3);
 
     expect(
@@ -724,17 +712,6 @@ describe("notes and seen counts", () => {
     expect(
       await harness.behavior.callRpc("reviews.markSeen", { repo: "acme/widgets", number: 41 }),
     ).toEqual({ ok: false });
-  });
-
-  it("records nothing when a row stored before the count existed is opened", async () => {
-    // Recording 0 would make every comment on it read as new once the next
-    // sweep stores the real count.
-    const { bb, harness } = await seededHost();
-    expect(
-      await harness.behavior.callRpc("reviews.markSeen", { repo: "acme/widgets", number: 42 }),
-    ).toEqual({ ok: true });
-    await reviewThis(harness, { repo: "acme/widgets", number: 42 });
-    expect(createStore(bb.storage.database() as never).seenCounts().has("acme/widgets#42")).toBe(false);
   });
 
   it("marks the review seen when a thread is started for it", async () => {

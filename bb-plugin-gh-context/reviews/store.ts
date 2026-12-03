@@ -1,5 +1,7 @@
 import { createItemStatements } from "../context/item-state.js";
-import type { ClassifiedRow, SweepResult } from "./types.js";
+import { createPullRequestTable, searchHitOf } from "../context/pull-request-record.js";
+import { classifyOne } from "./classify.js";
+import type { ClassifiedRow, ReviewRequestedExtra, SweepResult } from "./types.js";
 
 
 export interface SweepMeta {
@@ -53,9 +55,7 @@ export interface Store {
 }
 
 export function createStore(db: DatabaseLike): Store {
-  const deleteAllRows = db.prepare(`DELETE FROM review_rows`);
-  const insertRow = db.prepare(`INSERT INTO review_rows (repo, number, payload) VALUES (?, ?, ?)`);
-  const selectRows = db.prepare(`SELECT payload FROM review_rows`);
+  const table = createPullRequestTable(db);
   const selectMeta = db.prepare(
     `SELECT swept_at, skipped_repos, truncated, last_error FROM review_meta WHERE id = 1`,
   );
@@ -84,28 +84,25 @@ export function createStore(db: DatabaseLike): Store {
     for (const row of rows) insertSeen.run(row.repo, row.number, row.comments ?? 0, now);
   }) as (rows: readonly ClassifiedRow[], now: number) => void);
 
-  const writeAll = db.transaction(
-    ((rows: ClassifiedRow[], sweptAt: number, skippedRepos: string, truncated: number) => {
-      deleteAllRows.run();
-      for (const row of rows) insertRow.run(row.repo, row.number, JSON.stringify(row));
-      upsertMeta.run(sweptAt, skippedRepos, truncated);
-    }) as (rows: ClassifiedRow[], sweptAt: number, skippedRepos: string, truncated: number) => void,
-  );
 
   return {
     replaceAll(result) {
-      writeAll(
-        result.rows,
-        result.sweptAt,
-        JSON.stringify(result.skippedRepos ?? []),
-        result.truncated ? 1 : 0,
-      );
+      table.write(result.records ?? [], result.sweptAt);
+      table.replaceList("review-requested", result.extras ?? []);
+      upsertMeta.run(result.sweptAt, JSON.stringify(result.skippedRepos ?? []), result.truncated ? 1 : 0);
     },
 
     readRows() {
-      return (selectRows.all() as Array<{ payload: string }>).map(
-        (entry) => JSON.parse(entry.payload) as ClassifiedRow,
-      );
+      return table
+        .readList<ReviewRequestedExtra>("review-requested")
+        .flatMap(({ member, record }) => {
+          const hit = searchHitOf(record, member.extra.timeline);
+          const row = hit ? classifyOne(hit, member.extra.viewer) : null;
+          if (!row) return [];
+          row.stack = record.stack ?? null;
+          return [row];
+        })
+        .sort((a, b) => a.requestedAt - b.requestedAt || a.repo.localeCompare(b.repo) || a.number - b.number);
     },
 
     readMeta() {

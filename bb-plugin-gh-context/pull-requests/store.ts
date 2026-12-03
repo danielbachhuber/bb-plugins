@@ -1,5 +1,7 @@
 import { createItemStatements } from "../context/item-state.js";
-import type { ClassifiedRow, SweepResult } from "./types.js";
+import { createPullRequestTable, ghJsonOf } from "../context/pull-request-record.js";
+import { classifyOne } from "./classify.js";
+import { FLAG_SEVERITY, type AuthoredExtra, type ClassifiedRow, type SweepResult } from "./types.js";
 
 
 export interface SweepMeta {
@@ -25,8 +27,13 @@ export interface DatabaseLike {
 }
 
 export interface Store {
-  replaceRepoRows(repo: string, rows: ClassifiedRow[]): void;
+  /** Saves the sweep's pull requests to the shared table, and its list of them. */
   replaceAll(result: SweepResult): void;
+  /**
+   * Each pull request on the list, classified from its shared record as it
+   * stands now, so a newer answer from the banner or the Reviews sweep shows
+   * here without waiting for this page's next sweep.
+   */
   readRows(): ClassifiedRow[];
   readMeta(): SweepMeta;
   recordFailure(message: string): void;
@@ -52,9 +59,7 @@ export interface Store {
 }
 
 export function createStore(db: DatabaseLike): Store {
-  const deleteRepo = db.prepare(`DELETE FROM pull_request_rows WHERE repo = ?`);
-  const insertRow = db.prepare(`INSERT INTO pull_request_rows (repo, number, payload) VALUES (?, ?, ?)`);
-  const selectRows = db.prepare(`SELECT payload FROM pull_request_rows`);
+  const table = createPullRequestTable(db);
   const selectMeta = db.prepare(
     `SELECT swept_at, failed_repos, failure_reasons, skipped_repos, truncated, last_error FROM pull_request_meta WHERE id = 1`,
   );
@@ -92,39 +97,37 @@ export function createStore(db: DatabaseLike): Store {
   }) as (rows: readonly ClassifiedRow[], now: number) => void);
 
 
-  const writeRepo = db.transaction(((repo: string, rows: ClassifiedRow[]) => {
-    deleteRepo.run(repo);
-    for (const row of rows) insertRow.run(row.repo, row.number, JSON.stringify(row));
-  }) as (repo: string, rows: ClassifiedRow[]) => void);
+  function writeSweep(result: SweepResult): void {
+    table.write(result.records ?? [], result.sweptAt);
+    table.replaceList("authored", result.extras ?? [], result.failedRepos);
+  }
 
   function readRows(): ClassifiedRow[] {
-    return (selectRows.all() as Array<{ payload: string }>).map(
-      (entry) => JSON.parse(entry.payload) as ClassifiedRow,
-    );
+    const rank = (row: ClassifiedRow) =>
+      row.flags.length === 0 ? FLAG_SEVERITY.length : FLAG_SEVERITY.indexOf(row.flags[0]!);
+    return table
+      .readList<AuthoredExtra>("authored")
+      .flatMap(({ member, record }) => {
+        const pr = ghJsonOf(record);
+        if (!pr) return [];
+        const { extra } = member;
+        const row = classifyOne(pr, member.repo, extra.repoHasChecks, { reviewerOptional: extra.reviewerOptional });
+        row.unresolvedThreads = extra.unresolvedThreads;
+        row.outdatedThreads = extra.outdatedThreads;
+        row.repliedThreads = extra.repliedThreads;
+        row.unansweredBy = extra.unansweredBy;
+        if (extra.inlineComments !== undefined) row.inlineComments = extra.inlineComments;
+        row.stack = record.stack ?? null;
+        // A field GitHub left out stays out, rather than reaching the RPC as undefined.
+        for (const key of Object.keys(row) as Array<keyof ClassifiedRow>) if (row[key] === undefined) delete row[key];
+        return [row];
+      })
+      .sort((a, b) => a.repo.localeCompare(b.repo) || rank(a) - rank(b) || a.number - b.number);
   }
 
   return {
-    replaceRepoRows(repo, rows) {
-      writeRepo(repo, rows);
-    },
-
     replaceAll(result) {
-      const byRepo = new Map<string, ClassifiedRow[]>();
-      for (const repo of result.repos) {
-        if (!result.failedRepos.includes(repo)) byRepo.set(repo, []);
-      }
-      for (const row of result.rows) {
-        byRepo.get(row.repo)?.push(row);
-      }
-
-      // Drop repositories that no longer appear at all, but keep the ones whose
-      // detail call failed so a partial sweep never blanks their rows.
-      const keep = new Set([...byRepo.keys(), ...result.failedRepos]);
-      for (const repo of new Set(readRows().map((row) => row.repo))) {
-        if (!keep.has(repo)) deleteRepo.run(repo);
-      }
-      for (const [repo, rows] of byRepo) writeRepo(repo, rows);
-
+      writeSweep(result);
       upsertMeta.run(
         result.sweptAt,
         JSON.stringify(result.failedRepos),

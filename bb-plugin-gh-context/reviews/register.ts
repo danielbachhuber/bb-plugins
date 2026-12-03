@@ -1,4 +1,3 @@
-import type { Snapshots } from "../context/snapshots.js";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { localDay } from "@danielbachhuber/bb-plugin-component-library/parse-day";
 import { REPO_SLUG_PATTERN, createSyncUsage, fetchFeedback } from "@danielb/gh-shared/gh";
@@ -50,7 +49,6 @@ export interface ReviewsShared {
   db: DatabaseLike;
   contextStore: ContextStore;
   /** The banner reads the pull requests each sweep saves here. */
-  snapshots: Snapshots;
   harvest: ReturnType<typeof createHarvestBridge>;
   /** gh-context's own gh path setting. */
   ghPath: () => Promise<string>;
@@ -251,7 +249,6 @@ export function registerReviews(bb: BbPluginApi, shared: ReviewsShared) {
       // listing rather than storing that.
       if (signal?.aborted) return { ok: false, error: "Sweep stopped." };
       store.replaceAll(result);
-      shared.snapshots.save(result.snapshots ?? [], result.sweptAt);
       // Every row's count on first sight, so a row is never "N new" just
       // because this is the first sweep to list it.
       store.recordFirstSeen(result.rows, result.sweptAt);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PR_LIST_FIELDS, REPO_SLUG_PATTERN, discoverRepos, fetchRepoPullRequests, keepStacks, runSweep } from "./gh.js";
+import { PR_LIST_FIELDS, REPO_SLUG_PATTERN, discoverRepos, fetchRepoPullRequests, runSweep } from "./gh.js";
 import type { GhRunner } from "./gh.js";
 import { makePr } from "./fixtures.js";
 
@@ -148,10 +148,10 @@ describe("runSweep stacks", () => {
       },
     };
     const result = await runSweep(gh, () => 1);
-    expect(result.snapshots?.map((snapshot) => [snapshot.repo, snapshot.number, snapshot.stack?.position])).toEqual([
+    expect(result.records?.map((record) => [record.repo, record.number, record.stack?.position])).toEqual([
       ["acme/widgets", 2, 2],
     ]);
-    expect(result.snapshots?.[0]!.stack?.entries[0]).toEqual({ number: 1, title: "Widget base", url: "u1", state: "open" });
+    expect(result.records?.[0]!.stack?.entries[0]).toMatchObject({ number: 1, title: "Widget base", url: "u1", state: "open" });
     expect(stackCalls).toHaveLength(1);
     expect(stackCalls[0]).toEqual(expect.arrayContaining(["o0=acme", "n0=widgets"]));
     expect(result.rows[0]!.stack).toEqual({
@@ -185,14 +185,9 @@ describe("runSweep when the stack lookup fails", () => {
     expect(result.stacksError).toBe("HTTP 502: Bad Gateway");
   });
 
-  it("keepStacks gives each row the stack it had last sweep", async () => {
+  it("leaves the stacks out of the records, so the shared table keeps the ones it had", async () => {
     const result = await runSweep(failing, () => 1);
-    const stack = { number: 9, position: 2, size: 2, entries: [] };
-    keepStacks(result.rows, [
-      { ...result.rows[0]!, stack },
-      { ...result.rows[0]!, number: 3, stack: { ...stack, position: 1 } },
-    ]);
-    expect(result.rows[0]!.stack).toEqual(stack);
+    expect(result.records?.[0]).not.toHaveProperty("stack");
   });
 });
 

@@ -1,9 +1,17 @@
 import type { GhRunner } from "@danielb/gh-shared/gh";
+import {
+  PULL_REQUEST_FIELDS,
+  ghJsonOf,
+  recordFromGh,
+  toGhStack,
+  type PullRequestRecord,
+  type PullRequestTable,
+} from "./pull-request-record.js";
+import type { RawPullRequest as ListedPullRequest } from "../pull-requests/types.js";
 import type { CheckEntry } from "@danielb/gh-shared/gh";
 import { checkEntries, summarizeChecks, type Checks, type RollupEntry } from "./checks.js";
 import type { MyReview } from "./contract.js";
 import type { IssueRef } from "./rules.js";
-import type { Snapshots } from "./snapshots.js";
 
 /**
  * The only module that runs `gh`.
@@ -69,7 +77,12 @@ export interface Gh {
   issue(ref: IssueRef): Promise<GhIssue | null>;
   /** The login `gh` is signed in as, lowercased; null when it cannot say. */
   viewer(): Promise<string | null>;
-  pullRequest(ref: IssueRef): Promise<GhPullRequest | null>;
+  /**
+   * From the shared pull request table while its record is fresh, otherwise
+   * from `gh pr view`, which is saved there for every other surface. With
+   * `refresh`, asks `gh` whatever the record's age.
+   */
+  pullRequest(ref: IssueRef, options?: { refresh?: boolean }): Promise<GhPullRequest | null>;
   /**
    * `repo#number` keys, lowercased, of open pull requests waiting on the
    * viewer's review, directly or through a team; null when `gh` cannot say.
@@ -78,6 +91,12 @@ export interface Gh {
   /** The stack the pull request belongs to; null when it is in none, or `gh` cannot say. */
   stack(ref: IssueRef): Promise<GhStack | null>;
 }
+
+/**
+ * How old a shared record can be and still draw the banner: the sweeps'
+ * 5-minute default plus the time a sweep takes.
+ */
+export const RECORD_MAX_AGE_MS = 6 * 60_000;
 
 const ANSWER_TTL_MS = 5 * 60_000;
 const FAILURE_TTL_MS = 60_000;
@@ -258,6 +277,11 @@ export function parsePullRequest(json: PullRequestJson): GhPullRequest | null {
   };
 }
 
+function fromRecord(record: PullRequestRecord): GhPullRequest | null {
+  const json = ghJsonOf(record);
+  return json ? parsePullRequest(json as unknown as PullRequestJson) : null;
+}
+
 const STACK_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -332,7 +356,7 @@ export function parseStack(json: StackJson): GhStack | null {
  * `snapshots` answers for pull requests a sweep fetched in the last few
  * minutes, before the cache and before `gh`.
  */
-export function createGh(runner: GhRunner, now: () => number = Date.now, snapshots?: Snapshots): Gh {
+export function createGh(runner: GhRunner, now: () => number = Date.now, table?: PullRequestTable): Gh {
   const cache = new Map<string, { value: unknown; expiresAt: number }>();
 
   async function cached<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
@@ -372,24 +396,26 @@ export function createGh(runner: GhRunner, now: () => number = Date.now, snapsho
         return login === "" ? null : login.toLowerCase();
       });
     },
-    pullRequest(ref) {
-      const swept = snapshots?.pullRequest(ref, now());
-      if (swept) return Promise.resolve(swept);
-      return cached(`pull:${ref.repo}#${ref.number}`, async () =>
-        parsePullRequest(
+    async pullRequest(ref, options = {}) {
+      const stored = table?.get(ref.repo, ref.number) ?? null;
+      const fresh = stored?.core !== undefined && now() - (stored.fetchedAt.core ?? 0) <= RECORD_MAX_AGE_MS;
+      if (stored && fresh && !options.refresh) return fromRecord(stored);
+      const key = `pull:${ref.repo}#${ref.number}`;
+      // A refresh skips a saved answer, but not a recent failure.
+      if (options.refresh && cache.get(key)?.value !== null) cache.delete(key);
+      const fetched = await cached(key, async () => {
+        const record = recordFromGh(
+          ref.repo,
           JSON.parse(
-            await runner.run([
-              "pr",
-              "view",
-              String(ref.number),
-              "--repo",
-              ref.repo,
-              "--json",
-              "title,url,body,state,isDraft,author,closingIssuesReferences,reviews,reviewRequests,statusCheckRollup,mergeable",
-            ]),
-          ) as PullRequestJson,
-        ),
-      );
+            await runner.run(["pr", "view", String(ref.number), "--repo", ref.repo, "--json", PULL_REQUEST_FIELDS]),
+          ) as ListedPullRequest,
+        );
+        table?.write([record], now());
+        return record;
+      });
+      if (fetched) return fromRecord(table?.get(ref.repo, ref.number) ?? fetched);
+      // An older record beats none when `gh` fails.
+      return stored ? fromRecord(stored) : null;
     },
     reviewRequested() {
       return cached("review-requested", async () => {
@@ -413,8 +439,9 @@ export function createGh(runner: GhRunner, now: () => number = Date.now, snapsho
     async stack(ref) {
       const [owner, name] = ref.repo.split("/");
       if (!owner || !name) return null;
-      const swept = snapshots?.stack(ref, now());
-      if (swept) return swept.stack;
+      const stored = table?.get(ref.repo, ref.number);
+      const at = stored?.fetchedAt.stack;
+      if (stored && at !== undefined && now() - at <= RECORD_MAX_AGE_MS) return toGhStack(stored.stack ?? null);
       // Not being in a stack is an answer too, cached as long as one.
       const hit = await cached<{ stack: GhStack | null }>(`stack:${ref.repo}#${ref.number}`, async () => ({
         stack: parseStack(

@@ -46,7 +46,7 @@ describe("importLegacyDatabase", () => {
     ]);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM item_seen`).get()).toEqual({ n: 2 });
     expect(db.prepare(`SELECT until FROM review_snoozes`).all()).toEqual([{ until: "2026-12-09" }]);
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM review_rows`).get()).toEqual({ n: 0 });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM pull_request_lists`).get()).toEqual({ n: 0 });
   });
 
   it("runs once, and keeps a row already written here", () => {

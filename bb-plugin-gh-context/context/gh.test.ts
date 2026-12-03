@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PULL_REQUEST_FIELDS } from "./pull-request-record.js";
 import { GhUnavailableError, type GhRunner } from "@danielb/gh-shared/gh";
 import { createGh, myReview, parseStack, type GhPullRequest } from "./gh.js";
 
@@ -183,7 +184,7 @@ describe("pullRequest", () => {
       "--repo",
       "acme/widgets",
       "--json",
-      "title,url,body,state,isDraft,author,closingIssuesReferences,reviews,reviewRequests,statusCheckRollup,mergeable",
+      PULL_REQUEST_FIELDS,
     ]);
   });
 });

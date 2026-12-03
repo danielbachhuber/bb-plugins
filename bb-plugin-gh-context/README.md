@@ -101,15 +101,18 @@ plugin settings. Each page has its own group, prefixed with its name:
 - `gh` on PATH, signed in as you (`gh auth login`).
 - [Harvest](../bb-plugin-harvest), optionally, for the banner's timer.
 
-The banner makes a few cached `gh` calls per thread, and none for a pull
-request a sweep fetched in the last 6 minutes. The Pull requests, Reviews, and
+The banner, the Pull requests page, and the Reviews page read one shared
+record per pull request. The banner calls `gh` only for a record over 6
+minutes old, or, at most once a minute, when bb's PR status reports a newer
+push or different checks than the record holds. The Pull requests, Reviews, and
 Issues pages each sweep every 5 minutes and on **Refresh**, with one GitHub
 search plus about one query per repository. The Milestones page makes one
 GraphQL call per repository every 30 minutes, including the Dashboard's, and
 the Dashboard's mirror syncs when the page opens and is over 30 minutes old.
 
 Notes, holds, and seen comment counts stay until you clear them, and a
-thread's links go when it is archived. The Dashboard's first sync backfills
+thread's links go when it is archived. A pull request on neither page's list
+is deleted a day after it was last fetched. The Dashboard's first sync backfills
 two years.
 
 ## Related plugins

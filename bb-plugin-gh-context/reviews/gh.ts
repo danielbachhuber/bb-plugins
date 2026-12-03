@@ -11,9 +11,8 @@ export type { GhRunner };
 import { fetchStacks, stackKey } from "@danielb/gh-shared/gh";
 
 import { classify } from "./classify.js";
-import type { RawPullRequest, RawSearchResponse, SweepResult } from "./types.js";
-import { parsePullRequest, type PullRequestJson } from "../context/gh.js";
-import { toGhStack, type Snapshot } from "../context/snapshots.js";
+import type { RawSearchResponse, ReviewRequestedExtra, SweepResult } from "./types.js";
+import { recordFromSearchHit, type ListMember, type PullRequestRecord } from "../context/pull-request-record.js";
 
 /**
  * `review-requested:@me`, not `user-review-requested:@me`. The two are not
@@ -43,12 +42,17 @@ query($q: String!, $limit: Int!) {
   search(query: $q, type: ISSUE, first: $limit) {
     nodes {
       ... on PullRequest {
+        id
         number
         title
         url
         isDraft
         mergeable
+        mergeStateStatus
         createdAt
+        updatedAt
+        headRefOid
+        reviewDecision
         additions
         deletions
         changedFiles
@@ -59,9 +63,12 @@ query($q: String!, $limit: Int!) {
         state
         body
         closingIssuesReferences(first: 10) { nodes { number repository { name owner { login } } } }
-        comments { totalCount }
+        comments(last: 100) { totalCount nodes { author { login } createdAt } }
         reviews(last: 100) {
-          nodes { state submittedAt author { login } comments { totalCount } }
+          nodes { state submittedAt body author { login } comments { totalCount } }
+        }
+        latestReviews(first: 100) {
+          nodes { state submittedAt body author { login } }
         }
         reviewRequests(first: 20) {
           nodes {
@@ -133,47 +140,6 @@ export function parseSearch(raw: string): { viewer: string; nodes: RawSearchResp
 }
 
 /**
- * A search hit in the shape `gh pr view --json` gives the banner, so the banner
- * reads it the same way: reviews and requests as flat lists, a team named
- * `org/team`, and the head commit's checks as the rollup's entries.
- */
-export function toPullRequestJson(pr: RawPullRequest): PullRequestJson {
-  const owner = pr.repository?.nameWithOwner?.split("/")[0] ?? "";
-  return {
-    title: pr.title,
-    url: pr.url,
-    body: pr.body,
-    state: pr.state,
-    isDraft: pr.isDraft,
-    author: pr.author ?? null,
-    closingIssuesReferences: (pr.closingIssuesReferences?.nodes ?? []).filter((ref) => ref !== null),
-    reviews: (pr.reviews?.nodes ?? []).filter((review) => review !== null),
-    reviewRequests: (pr.reviewRequests?.nodes ?? []).flatMap((request): Array<{ login?: string; slug?: string }> => {
-      const reviewer = request?.requestedReviewer;
-      if (!reviewer) return [];
-      if (reviewer.combinedSlug) return [{ slug: reviewer.combinedSlug }];
-      if (reviewer.slug) return [{ slug: `${owner}/${reviewer.slug}` }];
-      return reviewer.login ? [{ login: reviewer.login }] : [];
-    }),
-    statusCheckRollup:
-      (pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? []).filter((entry) => entry !== null),
-    mergeable: pr.mergeable,
-  };
-}
-
-/** The banner's view of each search hit. */
-function snapshotsOf(found: readonly (RawPullRequest | null)[]): Snapshot[] {
-  const snapshots: Snapshot[] = [];
-  for (const pr of found) {
-    const repo = pr?.repository?.nameWithOwner;
-    if (!pr || !repo || typeof pr.number !== "number") continue;
-    const pullRequest = parsePullRequest(toPullRequestJson(pr));
-    if (pullRequest) snapshots.push({ repo, number: pr.number, pullRequest });
-  }
-  return snapshots;
-}
-
-/**
  * Narrows the sweep to the repositories checked out on this machine.
  *
  * Applied to the finished rows rather than the query: GitHub's search syntax
@@ -214,13 +180,26 @@ export async function runSweep(
   // One more call for the whole sweep: a stack's other layers are rarely in
   // this list, so it reads every open pull request in the rows' repositories.
   // A failure loses the chips, not the sweep.
-  const snapshots = snapshotsOf(found).filter((snapshot) => !scope || scope.allows(snapshot.repo));
+  // Every pull request the search found is saved, and the ones listed get the
+  // timeline only this page reads.
+  const listed = new Set(rows.map((row) => stackKey(row.repo, row.number)));
+  const records: PullRequestRecord[] = [];
+  const extras: Array<ListMember<ReviewRequestedExtra>> = [];
+  for (const hit of found) {
+    const record = hit ? recordFromSearchHit(hit) : null;
+    if (!hit || !record || (scope && !scope.allows(record.repo))) continue;
+    records.push(record);
+    if (!listed.has(stackKey(record.repo, record.number))) continue;
+    extras.push({
+      repo: record.repo,
+      number: record.number,
+      extra: { viewer, timeline: (hit.timelineItems?.nodes ?? []).filter((node) => node !== null) },
+    });
+  }
   try {
     const stacks = await fetchStacks(gh, [...new Set(rows.map((row) => row.repo))].sort());
     for (const row of rows) row.stack = stacks.get(stackKey(row.repo, row.number)) ?? null;
-    for (const snapshot of snapshots) {
-      snapshot.stack = toGhStack(stacks.get(stackKey(snapshot.repo, snapshot.number)) ?? null);
-    }
+    for (const record of records) record.stack = stacks.get(stackKey(record.repo, record.number)) ?? null;
   } catch {
     // Leave every row out of a stack.
   }
@@ -232,6 +211,7 @@ export async function runSweep(
     // machine holds the checkout has nothing to do with whether it was hit.
     truncated: found.length >= SEARCH_LIMIT,
     sweptAt: now(),
-    snapshots,
+    records,
+    extras,
   };
 }
