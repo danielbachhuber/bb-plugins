@@ -210,9 +210,10 @@ export default definePluginApp((app) => {
   });
 
   app.contentScripts.register(navBadgeRedContentScript);
+  // bb's navigation lists the pages in the order they register.
+  registerDashboardApp(app);
+  registerMilestonesApp(app);
+  registerIssuesApp(app);
   registerPullRequestsApp(app);
   registerReviewsApp(app);
-  registerIssuesApp(app);
-  registerMilestonesApp(app);
-  registerDashboardApp(app);
 });
