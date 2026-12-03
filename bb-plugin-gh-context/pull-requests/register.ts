@@ -41,6 +41,7 @@ import {
 import { applyDismissal, checksFingerprint } from "./dismiss.js";
 import { createStore, type DatabaseLike } from "./store.js";
 import { parseStaleAfterDays } from "./tiers.js";
+import { conflictRows, conflictsPrompt, conflictsThreadTitle, homeRepo } from "./conflicts.js";
 
 export { rpcContract };
 
@@ -989,6 +990,64 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
           },
         },
       };
+    },
+
+    async "pullRequests.resolveConflictsStart"({ prs }) {
+      const picked = new Set(prs.map((pr) => `${pr.repo}#${pr.number}`));
+      // Decided again from the sweep rather than trusted from the dialog: a
+      // pull request may have been resolved or given a thread since it opened.
+      const conflicted: ReturnType<typeof currentRows> = [];
+      for (const row of conflictRows(currentRows())) {
+        if (picked.has(`${row.repo}#${row.number}`) && !(await links.threadFor(row.repo, row.number))) conflicted.push(row);
+      }
+      const candidates = await projectCandidates();
+      const targets = new Map(
+        [...new Set(conflicted.map((row) => row.repo))].map((repo) => [repo, matchProjectTargetForRepo(repo, candidates)]),
+      );
+      const rows = conflicted.filter((row) => targets.get(row.repo));
+      const kept = new Set(rows.map((row) => `${row.repo}#${row.number}`));
+      const skipped = [...picked].filter((key) => !kept.has(key));
+      const home = homeRepo(rows);
+      const target = home ? targets.get(home) : null;
+      if (!home || !target) {
+        return { threadId: null, reason: "None of the picked pull requests still conflict here without a thread.", skipped };
+      }
+
+      const { providerId, modelByAction, permissionMode } = await settings.get();
+      const { models, error } = parseModelByAction(modelByAction);
+      if (error) bb.log.warn(`"Model by action" setting: ${error}`);
+      const model = modelForFlags(["conflict"], models);
+      const checkouts = new Map(
+        [...targets].flatMap(([repo, found]) => (found?.path ? [[repo, found.path] as const] : [])),
+      );
+
+      const thread = await bb.sdk.threads.spawn({
+        projectId: target.id,
+        // A new worktree from the default branch: the skill makes one worktree
+        // per pull request inside it, so the main checkout is never touched.
+        environment: {
+          type: "host",
+          workspace: { type: "managed-worktree", baseBranch: { kind: "default" } },
+          ...(target.hostId ? { hostId: target.hostId } : {}),
+        },
+        permissionMode: parsePermissionMode(permissionMode),
+        ...(providerId ? { providerId } : {}),
+        ...(model ? { model } : {}),
+        // Marked as chosen, which is what keeps them: bb drops a provider or
+        // model that carries no source and re-derives the project's defaults.
+        executionInputSources: {
+          permissionMode: "explicit",
+          ...(providerId ? { providerId: "explicit" } : {}),
+          ...(model ? { model: "explicit" } : {}),
+        },
+        input: [{ type: "text", text: conflictsPrompt(rows, checkouts, home), mentions: [] }],
+        title: conflictsThreadTitle(rows.length),
+      } as Parameters<typeof bb.sdk.threads.spawn>[0]);
+
+      for (const row of rows) await links.link(row.repo, row.number, thread.id, "spawned");
+      bb.log.info(`started ${thread.id} to resolve conflicts on ${[...kept].join(", ")}`);
+      bb.realtime.publish(REALTIME_CHANNEL, { sweptAt: null });
+      return { threadId: thread.id, reason: null, skipped };
     },
 
     async "pullRequests.workOnThisSubmit"({ repo, number, request, onBranch }) {

@@ -951,3 +951,54 @@ describe("the thread's diff base", () => {
     expect(harness.inspection.sdk.callsTo("environments.update")).toEqual([]);
   });
 });
+
+describe("resolveConflictsStart", () => {
+  async function seededHost() {
+    const fixture = createFakePluginHost({
+      pluginId: "gh-context",
+      settings: { pullRequestsProviderId: "claude-code" },
+      sdk: {
+        projects: {
+          list: async () => [{ id: "proj_a", gitRemoteUrl: "git@github.com:acme/widgets.git", sources: [] }],
+        },
+        threads: { spawn: async () => ({ id: "thr_conflicts" }) },
+      },
+    });
+    await plugin(fixture.bb);
+    createStore(fixture.bb.storage.database() as never).replaceRepoRows("acme/widgets", [
+      seedRow(),
+      { ...seedRow(), number: 43, title: "Rename the widget table" },
+      { ...seedRow(), number: 44, flags: ["ci-failing"] },
+    ] as never);
+    return fixture;
+  }
+
+  it("starts one thread on the picked conflicted pull requests, links each, and names the rest as skipped", async () => {
+    const { harness } = await seededHost();
+    const result = await harness.behavior.callRpc("pullRequests.resolveConflictsStart", {
+      prs: [
+        { repo: "acme/widgets", number: 42 },
+        { repo: "acme/widgets", number: 43 },
+        { repo: "acme/widgets", number: 44 },
+      ],
+    });
+    expect(result).toEqual({ threadId: "thr_conflicts", reason: null, skipped: ["acme/widgets#44"] });
+
+    const spawns = harness.inspection.sdk.callsTo("threads.spawn") as [[Record<string, any>]];
+    expect(spawns).toHaveLength(1);
+    const [[args]] = spawns;
+    expect(args.projectId).toBe("proj_a");
+    expect(args.providerId).toBe("claude-code");
+    expect(args.environment.workspace).toEqual({ type: "managed-worktree", baseBranch: { kind: "default" } });
+    expect(args.title).toBe("Resolve conflicts on 2 pull requests");
+    expect(args.input[0].text).toContain("Use the `resolve-pr-conflicts` skill");
+    expect(args.input[0].text).toContain("acme/widgets#43");
+
+    // A second click finds both linked to the thread, so nothing starts.
+    const again = await harness.behavior.callRpc("pullRequests.resolveConflictsStart", {
+      prs: [{ repo: "acme/widgets", number: 42 }],
+    });
+    expect(again.threadId).toBeNull();
+    expect(harness.inspection.sdk.callsTo("threads.spawn")).toHaveLength(1);
+  });
+});

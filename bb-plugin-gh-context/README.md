@@ -30,7 +30,13 @@ repositories checked out here. Each row is flagged with what needs you: a
 conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
 The rows sit in sections, newest first within each: **Ready to merge**,
 **Working**, and **Need you** on the left, and **Waiting** and **Drafts**
-beside them, or below them when the page is narrower than 72rem. **Start thread** opens bb's composer with the skills those flags call for and
+beside them, or below them when the page is narrower than 72rem.
+**Resolve conflicts**, on Need you's heading, opens a list of every pull
+request there that conflicts with its base. The ones left ticked go to one
+thread, which follows the packaged `resolve-pr-conflicts` skill: it merges
+the base in, or rebases a stacked pull request, and shows you each
+resolution, through Impromptu UI when it is installed, before pushing
+anything. **Start thread** opens bb's composer with the skills those flags call for and
 runs the thread on the pull request's own branch.
 
 ### Review requests, ordered Now, Next, and Later

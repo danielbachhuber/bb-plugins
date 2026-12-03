@@ -287,6 +287,23 @@ function Panel() {
     [reload, rpc],
   );
 
+  const onResolveConflicts = useCallback(
+    async (rows: Row[]) => {
+      try {
+        const result = await rpc.call("pullRequests.resolveConflictsStart", {
+          prs: rows.map((row) => ({ repo: row.repo, number: row.number })),
+        });
+        if (result.skipped.length) toast.warning(`Left out ${result.skipped.join(", ")}: no longer conflicted, already in a thread, or not checked out here.`);
+        if (result.threadId) navigate.toThread(result.threadId);
+        else toast.error(result.reason ?? "Could not start the thread.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not start the thread.");
+      }
+      await reload();
+    },
+    [navigate, reload, rpc],
+  );
+
   const onRefresh = useCallback(async () => {
     setBusy(true);
     try {
@@ -315,6 +332,7 @@ function Panel() {
         onOpenLink={markSeen}
         loadFeedback={loadFeedback}
         threadStatus={threadStatus}
+        onResolveConflicts={onResolveConflicts}
       />
 
     </TooltipProvider>

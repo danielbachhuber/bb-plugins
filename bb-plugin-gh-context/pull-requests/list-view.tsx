@@ -1,6 +1,6 @@
 import type { SyncUsage } from "@danielbachhuber/bb-plugin-component-library/sync-status";
 import { StackMenu } from "@danielbachhuber/bb-plugin-component-library/stack-menu";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Markdown, UrlLink } from "@get-bb/plugin-sdk/app";
 import { ThreadLine, OpenThreadAction, StartingThreadLine, type ThreadStatus } from "@danielbachhuber/bb-plugin-component-library/thread-status";
 import { CopyLinkAction, LINE_ACTION } from "sweep-ui/actions";
@@ -36,6 +36,9 @@ import {
 import { EmptyGraphic } from "@/components/ui/empty-graphic";
 import { actionSummary, commentsToRead } from "./actions.js";
 import { relativeTime } from "./format.js";
+import { conflictRows } from "./conflicts.js";
+import { ConflictsDialog } from "./conflicts-dialog.js";
+import { Button } from "@/components/ui/button";
 import { bannerFor, blockedStageOf, diffOf, reviewersFor } from "./row-status.js";
 import {
   PR_RUNS,
@@ -567,6 +570,45 @@ export interface PrListViewProps {
    * thread still draws its thread line, without the status.
    */
   threadStatus?: (threadId: string | null) => ThreadStatus | null;
+  /**
+   * Starts one thread to resolve the picked pull requests' merge conflicts.
+   * Left out, Need you draws no Resolve conflicts button.
+   */
+  onResolveConflicts?: (rows: Row[]) => Promise<void>;
+}
+
+/**
+ * Need you's heading button: opens a dialog listing every pull request there
+ * that conflicts with its base, all ticked, to hand to one thread.
+ */
+function ResolveConflictsButton({
+  rows,
+  showRepo,
+  onStart,
+}: {
+  rows: Row[];
+  showRepo: boolean;
+  onStart: (rows: Row[]) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={() => setOpen(true)}>
+        <Icon name="GitMerge" className="size-3.5" />
+        Resolve {rows.length} {rows.length === 1 ? "conflict" : "conflicts"}
+      </Button>
+      <ConflictsDialog
+        open={open}
+        onOpenChange={setOpen}
+        rows={rows}
+        showRepo={showRepo}
+        onStart={async (picked) => {
+          await onStart(picked);
+          setOpen(false);
+        }}
+      />
+    </>
+  );
 }
 
 /** The runs drawn in the right-hand column: nothing to do on them yet. */
@@ -589,6 +631,7 @@ export function PrListView({
   avatarFor,
   renderTrack,
   threadStatus,
+  onResolveConflicts,
 }: PrListViewProps): ReactNode {
   if (!listing) return <SweepingPullRequests />;
 
@@ -598,6 +641,7 @@ export function PrListView({
   const showRepo = new Set(listing.rows.map((row) => row.repo)).size > 1;
 
   const sorted = sortPrs(listing.rows, inputs);
+  const conflicted = conflictRows(sorted);
   const rowsByKey = new Map(sorted.map((row) => [keyOf(row), row]));
   const items: SweepItem[] = sorted.map((row) => ({
     key: keyOf(row),
@@ -679,6 +723,11 @@ export function PrListView({
               // waiting on someone else to the right.
               order="given"
               sideRuns={SIDE_RUNS}
+              renderSectionAction={(run) =>
+                run.id === "needs-you" && onResolveConflicts && conflicted.length ? (
+                  <ResolveConflictsButton rows={conflicted} showRepo={showRepo} onStart={onResolveConflicts} />
+                ) : null
+              }
               Link={UrlLink}
               renderStartThread={(item) => {
                 const row = rowsByKey.get(item.key);

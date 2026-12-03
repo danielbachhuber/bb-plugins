@@ -1013,3 +1013,40 @@ describe("loading state", () => {
   });
 });
 
+
+describe("Resolve conflicts", () => {
+  const rows = [
+    rowFixture({ number: 1, title: "First conflict" }),
+    rowFixture({ number: 2, title: "Second conflict" }),
+    rowFixture({ number: 3, title: "Failing only", flags: ["ci-failing"] }),
+    rowWithThreads(["thr_1"], { number: 4, title: "Conflict with a thread" }),
+  ];
+
+  it("offers one button on Need you for the conflicted rows without a thread", async () => {
+    const slot = render(listing({ rows }));
+    const needYou = await slot.findByRole("region", { name: "need you" });
+    expect(within(needYou).getByRole("button", { name: "Resolve 2 conflicts" })).toBeInTheDocument();
+  });
+
+  it("draws no button when nothing in Need you conflicts", async () => {
+    const slot = render(listing({ rows: [rows[2]] }));
+    await slot.findByRole("region", { name: "need you" });
+    expect(slot.queryByRole("button", { name: /Resolve \d+ conflict/ })).toBeNull();
+  });
+
+  it("starts one thread with the pull requests left ticked in the dialog", async () => {
+    const slot = render(listing({ rows }), {
+      "pullRequests.resolveConflictsStart": () => ({ threadId: "thr_new", reason: null, skipped: [] }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Resolve 2 conflicts" }));
+    const dialog = await slot.findByRole("dialog");
+    expect(within(dialog).getByText("2 of 2 picked")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Pick #2" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Resolve 1 in one thread" }));
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.filter((call) => call.method === "pullRequests.resolveConflictsStart").map((call) => call.input),
+      ).toEqual([{ prs: [{ repo: "acme/widgets", number: 1 }] }]),
+    );
+  });
+});

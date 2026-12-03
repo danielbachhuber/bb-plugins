@@ -13,6 +13,8 @@ import {
   type Row,
 } from "./pull-requests/list-view";
 import { relativeTime } from "./pull-requests/format";
+import { ConflictsPicker } from "./pull-requests/conflicts-dialog";
+import { conflictRows } from "./pull-requests/conflicts";
 import { FeedbackDrawer, FeedbackList, type FeedbackEntry } from "sweep-ui/feedback";
 import { PlainLink } from "sweep-ui/row";
 import { Markdown } from "@get-bb/plugin-sdk/app";
@@ -586,6 +588,7 @@ function Frame({
             loadFeedback={async () => ({ entries: FEEDBACK, error: null })}
             avatarFor={avatarFor}
             threadStatus={threadStatus}
+            onResolveConflicts={async () => {}}
           />
         </div>
       </div>
@@ -779,6 +782,44 @@ export function CommentsDrawer() {
       </StoryRow>
       <StoryRow label="Nothing open" hint="Every thread resolved.">
         {box(<FeedbackList entries={FEEDBACK.slice(0, 1)} age={age} url={url} Link={PlainLink} Markdown={Markdown} />)}
+      </StoryRow>
+    </StoryCard>
+  );
+}
+
+/** Three pull requests that conflict with their base, one of them in a stack. */
+const conflicted: Listing = {
+  ...baseline,
+  rows: [
+    conflictAndFeedback,
+    row({ number: 474, title: "Store widget sizes in the settings table", flags: ["conflict"], updatedAt: now - 7 * HOUR }),
+    row({
+      number: 466,
+      title: "Split the gadget importer into one step per file type",
+      flags: ["conflict"],
+      updatedAt: now - 2 * DAY,
+      stack: { ...themeStack(2), number: 530 },
+    }),
+  ],
+};
+
+/**
+ * Resolve conflicts, on Need you's heading once a row there conflicts with its
+ * base, opens this dialog: every such pull request, ticked, to hand to one
+ * thread that merges or rebases each and asks before pushing any.
+ */
+export function ResolveConflicts() {
+  return (
+    <StoryCard>
+      <StoryRow label="Button" hint="Need you's heading, with three conflicted rows.">
+        <Frame listing={conflicted} />
+      </StoryRow>
+      <StoryRow label="Dialog" hint="Every conflicted row ticked; the stacked one says where it sits.">
+        <TooltipProvider>
+          <div className="w-[640px] rounded-lg border border-border bg-background p-6">
+            <ConflictsPicker rows={conflictRows(conflicted.rows)} showRepo={false} onStart={async () => {}} onCancel={noop} />
+          </div>
+        </TooltipProvider>
       </StoryRow>
     </StoryCard>
   );

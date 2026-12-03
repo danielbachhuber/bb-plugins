@@ -314,6 +314,24 @@ export const rpcContract = defineRpcContract({
    * already linked to the pull request. Idempotent by design: two fast submits
    * must not produce two threads.
    */
+  /**
+   * Starts one thread that brings the picked pull requests up to date with
+   * their base branches, following the packaged resolve-pr-conflicts skill,
+   * with the plugin's provider, model and permission mode, in a new worktree
+   * of the repository most of them are in. Each picked pull request is linked
+   * to the thread. Rows that no longer conflict, already have a thread, or
+   * have no checkout here are left out and named in `skipped`.
+   */
+  "pullRequests.resolveConflictsStart": {
+    input: z
+      .object({ prs: z.array(z.object({ repo: z.string(), number: z.number() }).strict()).min(1) })
+      .strict(),
+    output: z.object({
+      threadId: z.string().nullable(),
+      reason: z.string().nullable(),
+      skipped: z.array(z.string()),
+    }),
+  },
   "pullRequests.workOnThisSubmit": {
     input: z
       .object({
