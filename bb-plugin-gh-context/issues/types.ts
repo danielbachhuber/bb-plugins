@@ -82,6 +82,8 @@ export interface SweepResult {
   /** Repositories not listed at all: no project here matches their remote. */
   skippedRepos: string[];
   sweptAt: number;
+  /** The dependencies query failed, so the rows' blockers and sub-issues are unknown. */
+  relationsMissing?: boolean;
 }
 
 /**

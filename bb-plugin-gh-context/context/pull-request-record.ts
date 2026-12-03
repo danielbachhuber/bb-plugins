@@ -6,6 +6,7 @@ import type {
   RawStateCount,
 } from "../reviews/types.js";
 import type { GhStack } from "./gh.js";
+import { createRecordTable, type DatabaseLike, type RecordTable, type StoredRecord } from "./record-table.js";
 
 /**
  * One record per pull request, which every GitHub surface here reads and
@@ -96,10 +97,7 @@ export interface PullRequestRecord {
   stack?: StackPosition | null;
 }
 
-export interface StoredPullRequest extends PullRequestRecord {
-  /** When each group was fetched, absent for a group never written. */
-  fetchedAt: Partial<Record<Group, number>>;
-}
+export type StoredPullRequest = StoredRecord<PullRequestRecord, Group>;
 
 const GROUPS = ["core", "checks", "mergeability", "reviews", "comments", "stack"] as const;
 type Group = (typeof GROUPS)[number];
@@ -383,201 +381,25 @@ interface StatementLike {
   get(...params: unknown[]): unknown;
 }
 
-export interface DatabaseLike {
-  prepare(sql: string): StatementLike;
-  transaction<T extends (...args: never[]) => unknown>(fn: T): T;
-}
-
-/** A pull request on one of the pages' lists, with what only that page reads. */
-export interface ListMember<Extra> {
-  repo: string;
-  number: number;
-  extra: Extra;
-}
+export { KEEP_UNLISTED_MS, isNewer, mergeCore, type DatabaseLike, type ListMember } from "./record-table.js";
 
 export type ListName = "authored" | "review-requested" | "dashboard";
 
-export interface PullRequestTable {
-  /** Writes every group each record carries, as fetched at `at`. */
-  write(records: readonly PullRequestRecord[], at: number): void;
+export interface PullRequestTable extends RecordTable<PullRequestRecord, Group, ListName> {
   /** Writes what bb's PR status reports: its mergeability. */
   writeMergeability(repo: string, number: number, mergeability: PullRequestMergeability, at: number): void;
-  get(repo: string, number: number): StoredPullRequest | null;
-  /**
-   * Replaces a list's members, except those in `keepRepos`, whose fetch
-   * failed, so a partial sweep never blanks them.
-   */
-  replaceList<Extra>(list: ListName, members: readonly ListMember<Extra>[], keepRepos?: readonly string[]): void;
-  /** Adds members to a list, keeping the ones it has. */
-  addToList<Extra>(list: ListName, members: readonly ListMember<Extra>[]): void;
-  /** A list's members, each with its record; a member whose record is missing is left out. */
-  readList<Extra>(list: ListName): Array<{ member: ListMember<Extra>; record: StoredPullRequest }>;
-}
-
-/**
- * How long a record not on any list is kept: long enough for the banner of a
- * thread on that pull request to draw from it again.
- */
-export const KEEP_UNLISTED_MS = 24 * 60 * 60_000;
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Two answers about a pull request's core fields, merged: every field
- * `newer` has replaces the one in `older`, and a field only `older` has is
- * kept. An object field, such as the author, is merged the same way, so a
- * writer that does not ask for a bot's `__typename` keeps the one another
- * writer saved. A null is a value, not a deletion.
- */
-export function mergeCore(older: PullRequestCore, newer: PullRequestCore): PullRequestCore {
-  const merged: Record<string, unknown> = { ...older };
-  for (const [key, value] of Object.entries(newer)) {
-    if (value === undefined) continue;
-    const before = merged[key];
-    merged[key] = isPlainObject(before) && isPlainObject(value) ? { ...before, ...value } : value;
-  }
-  return merged as unknown as PullRequestCore;
-}
-
-/**
- * Whether an answer about a pull request's core is newer than the stored one:
- * by GitHub's own update time when both have one and they differ, since a
- * record fetched late can still describe the pull request as it was earlier,
- * and otherwise by when each was fetched.
- */
-export function isNewer(incoming: PullRequestCore, incomingAt: number, stored: PullRequestCore, storedAt: number): boolean {
-  const a = incoming.updatedAt;
-  const b = stored.updatedAt;
-  if (a && b && a !== b) return Date.parse(a) > Date.parse(b);
-  return incomingAt >= storedAt;
-}
-
-function columns(group: Group): [string, string] {
-  return [group, `${group}_at`];
 }
 
 export function createPullRequestTable(db: DatabaseLike): PullRequestTable {
-  const groupColumns = GROUPS.flatMap(columns);
-  const upsert = db.prepare(
-    `INSERT INTO pull_requests (repo, number, ${groupColumns.join(", ")})
-     VALUES (?, ?, ${groupColumns.map(() => "?").join(", ")})
-     ON CONFLICT (repo, number) DO UPDATE SET
-     ${GROUPS.map((group) => {
-       const [value, at] = columns(group);
-       // The core is merged before it is written; see mergeCore.
-       if (group === "core") {
-         return `core = COALESCE(excluded.core, core), core_at = COALESCE(excluded.core_at, core_at)`;
-       }
-       const newer = `excluded.${at} >= COALESCE(${at}, 0)`;
-       return `${value} = CASE WHEN ${newer} THEN excluded.${value} ELSE ${value} END,
-       ${at} = CASE WHEN ${newer} THEN excluded.${at} ELSE ${at} END`;
-     }).join(",\n")}`,
-  );
-  const select = db.prepare(`SELECT * FROM pull_requests WHERE repo = ? AND number = ?`);
-  const selectCore = db.prepare(`SELECT core, core_at FROM pull_requests WHERE repo = ? AND number = ?`);
-  const latest = GROUPS.map((group) => `COALESCE(${group}_at, 0)`).join(", ");
-  const prune = db.prepare(
-    `DELETE FROM pull_requests
-     WHERE MAX(${latest}) < ?
-       AND NOT EXISTS (
-         SELECT 1 FROM pull_request_lists AS l
-         WHERE lower(l.repo) = pull_requests.repo AND l.number = pull_requests.number
-       )`,
-  );
-  const deleteList = db.prepare(`DELETE FROM pull_request_lists WHERE list = ?`);
-  const deleteListRepo = db.prepare(`DELETE FROM pull_request_lists WHERE list = ? AND lower(repo) = ?`);
-  const selectListRepos = db.prepare(`SELECT DISTINCT repo FROM pull_request_lists WHERE list = ?`);
-  const addMember = db.prepare(
-    `INSERT OR IGNORE INTO pull_request_lists (list, repo, number, extra) VALUES (?, ?, ?, ?)`,
-  );
-  const insertMember = db.prepare(
-    `INSERT OR REPLACE INTO pull_request_lists (list, repo, number, extra) VALUES (?, ?, ?, ?)`,
-  );
-  const selectList = db.prepare(
-    `SELECT l.repo AS member_repo, l.extra AS extra, p.*
-     FROM pull_request_lists AS l
-     JOIN pull_requests AS p ON p.repo = lower(l.repo) AND p.number = l.number
-     WHERE l.list = ?`,
-  );
-
-  function parse(row: Record<string, unknown>, repo: string): StoredPullRequest {
-    const stored: StoredPullRequest = { repo, number: row.number as number, fetchedAt: {} };
-    for (const group of GROUPS) {
-      const [value, at] = columns(group);
-      if (typeof row[at] !== "number") continue;
-      stored.fetchedAt[group] = row[at] as number;
-      (stored as unknown as Record<string, unknown>)[group] = JSON.parse(row[value] as string);
-    }
-    return stored;
-  }
-
-  const writeAll = db.transaction(((records: readonly PullRequestRecord[], at: number) => {
-    for (const record of records) {
-      const repo = record.repo.toLowerCase();
-      const values = GROUPS.flatMap((group) => {
-        const value = record[group];
-        if (value === undefined) return [null, null];
-        if (group !== "core") return [JSON.stringify(value), at];
-        const stored = selectCore.get(repo, record.number) as { core: string | null; core_at: number | null } | undefined;
-        if (!stored?.core) return [JSON.stringify(value), at];
-        const before = JSON.parse(stored.core) as PullRequestCore;
-        const newer = isNewer(value as PullRequestCore, at, before, stored.core_at ?? 0);
-        return newer
-          ? [JSON.stringify(mergeCore(before, value as PullRequestCore)), at]
-          : [JSON.stringify(mergeCore(value as PullRequestCore, before)), stored.core_at];
-      });
-      upsert.run(repo, record.number, ...values);
-    }
-    prune.run(at - KEEP_UNLISTED_MS);
-  }) as (records: readonly PullRequestRecord[], at: number) => void);
-
-  const replace = db.transaction(((
-    list: ListName,
-    members: readonly ListMember<unknown>[],
-    keepRepos: readonly string[],
-  ) => {
-    const keep = new Set(keepRepos.map((repo) => repo.toLowerCase()));
-    if (keep.size === 0) deleteList.run(list);
-    else {
-      for (const { repo } of selectListRepos.all(list) as Array<{ repo: string }>) {
-        if (!keep.has(repo.toLowerCase())) deleteListRepo.run(list, repo.toLowerCase());
-      }
-    }
-    for (const member of members) {
-      insertMember.run(list, member.repo, member.number, JSON.stringify(member.extra ?? null));
-    }
-  }) as (list: ListName, members: readonly ListMember<unknown>[], keepRepos: readonly string[]) => void);
-
+  const table = createRecordTable<PullRequestRecord, Group, ListName>(db, {
+    table: "pull_requests",
+    lists: "pull_request_lists",
+    groups: GROUPS,
+  });
   return {
-    write(records, at) {
-      writeAll(records, at);
-    },
+    ...table,
     writeMergeability(repo, number, mergeability, at) {
-      writeAll([{ repo, number, mergeability }], at);
-    },
-    get(repo, number) {
-      const row = select.get(repo.toLowerCase(), number) as Record<string, unknown> | undefined;
-      return row ? parse(row, repo) : null;
-    },
-    replaceList(list, members, keepRepos = []) {
-      replace(list, members, keepRepos);
-    },
-    addToList(list, members) {
-      for (const member of members) {
-        addMember.run(list, member.repo, member.number, JSON.stringify(member.extra ?? null));
-      }
-    },
-    readList<Extra>(list: ListName) {
-      return (selectList.all(list) as Array<Record<string, unknown>>).map((row) => ({
-        member: {
-          repo: row.member_repo as string,
-          number: row.number as number,
-          extra: JSON.parse(row.extra as string) as Extra,
-        },
-        record: parse(row, row.member_repo as string),
-      }));
+      table.write([{ repo, number, mergeability }], at);
     },
   };
 }

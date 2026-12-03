@@ -1,12 +1,13 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 
-import type { PullRequestNode } from "./github";
+import type { IssueNode, PullRequestNode } from "./github";
 import { MIGRATIONS } from "../../migrations.js";
 import { createStore } from "./store";
 import { createPullRequestTable, recordFromGh } from "../../context/pull-request-record.js";
 import { authoredPullRequest } from "../../context/test-seed.js";
-import { adoptDashboardPullRequests } from "./adopt.js";
+import { adoptDashboardPullRequests, adoptIssues } from "./adopt.js";
+import { createIssueTable } from "../../context/issue-record.js";
 
 function openDb() {
   const db = new Database(":memory:");
@@ -243,5 +244,81 @@ describe("adoptDashboardPullRequests", () => {
     expect(table.get("acme/widgets", 1)?.core).toMatchObject({ title: "Mirrored", state: "MERGED", headRefOid: "abc" });
     expect(table.get("acme/widgets", 2)?.core).toMatchObject({ title: "From the sweep", state: "OPEN", mergedAt: null });
     expect(table.get("acme/widgets", 2)?.fetchedAt.core).toBe(5_000);
+  });
+});
+
+function issueNode(number: number, overrides: Partial<IssueNode> = {}): IssueNode {
+  return {
+    id: `I_${number}`,
+    number,
+    title: `Widget problem ${number}`,
+    url: `https://github.com/acme/widgets/issues/${number}`,
+    state: "OPEN",
+    createdAt: "2026-09-01T10:00:00Z",
+    updatedAt: "2026-09-02T10:00:00Z",
+    closedAt: null,
+    assignees: { nodes: [{ login: "octocat" }] },
+    author: { __typename: "User", login: "hubber" },
+    timelineItems: {
+      pageInfo: { hasNextPage: false, endCursor: null },
+      nodes: [{ __typename: "ClosedEvent", id: `CE_${number}`, createdAt: "2026-09-02T10:00:00Z" }],
+    },
+    ...overrides,
+  };
+}
+
+describe("the shared issue records", () => {
+  it("saves each mirrored issue as the record every page reads, with its events", () => {
+    const db = openDb();
+    const store = createStore(db, () => 1_000);
+    store.upsertIssues("acme/widgets", [issueNode(5)]);
+    expect(createIssueTable(db as never).get("acme/widgets", 5)?.core).toMatchObject({ id: "I_5", closedAt: null });
+    const [issue] = store.readIssues("acme/widgets", 0);
+    expect(issue).toMatchObject({ number: 5, assignees: [{ login: "octocat" }] });
+    expect(issue.timelineItems).toHaveLength(1);
+    expect(store.issueCount("acme/widgets")).toBe(1);
+  });
+
+  it("lists only the issues the Dashboard mirrored", () => {
+    const db = openDb();
+    const store = createStore(db, () => 1_000);
+    store.upsertIssues("acme/widgets", [issueNode(5)]);
+    createIssueTable(db as never).write([{ repo: "acme/widgets", number: 6, core: { number: 6, title: "t", url: "u", updatedAt: "2026-09-03T10:00:00Z" } }], 1_000);
+    expect(store.readIssues("acme/widgets", 0).map((issue) => issue.number)).toEqual([5]);
+  });
+});
+
+describe("adoptIssues", () => {
+  it("moves the Issues page's rows and the Dashboard's issues onto their lists, and drops both tables", () => {
+    const db = openDb();
+    db.prepare(`INSERT INTO issue_rows (repo, number, payload) VALUES ('acme/widgets', 5, ?)`).run(
+      JSON.stringify({
+        repo: "acme/widgets",
+        number: 5,
+        title: "From the Issues page",
+        url: "https://github.com/acme/widgets/issues/5",
+        labels: ["bug"],
+        createdAt: Date.parse("2026-09-01T10:00:00Z"),
+        updatedAt: Date.parse("2026-09-01T12:00:00Z"),
+        commentsCount: 2,
+        blockedBy: 0,
+        closingPr: null,
+        subtasks: null,
+        boardStatus: "Ready",
+        onBoard: true,
+      }),
+    );
+    // The Dashboard saw it closed later.
+    db.prepare(`INSERT INTO dashboard_issues (id, repository, number, updated_at, data) VALUES ('I_5', 'Acme/Widgets', 5, ?, ?)`).run(
+      "2026-09-02T10:00:00Z",
+      JSON.stringify({ id: "I_5", number: 5, title: "From the Dashboard", url: "u", state: "CLOSED", closedAt: "2026-09-02T10:00:00Z", updatedAt: "2026-09-02T10:00:00Z", assignees: [] }),
+    );
+    expect(adoptIssues(db)).toEqual({ issuesPage: 1, dashboard: 1 });
+    const record = createIssueTable(db as never).get("acme/widgets", 5);
+    expect(record?.core).toMatchObject({ title: "From the Dashboard", state: "CLOSED", labels: ["bug"], commentsCount: 2 });
+    expect(record?.board).toEqual({ onBoard: true, status: "Ready", board: null });
+    expect(createStore(db).issueCount("acme/widgets")).toBe(1);
+    expect(db.prepare(`SELECT name FROM sqlite_master WHERE name IN ('issue_rows', 'dashboard_issues')`).all()).toEqual([]);
+    expect(adoptIssues(db)).toEqual({ issuesPage: 0, dashboard: 0 });
   });
 });

@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { beforeEach, describe, expect, it } from "vitest";
+import { createIssueTable } from "../context/issue-record.js";
 import { MIGRATIONS } from "../migrations.js";
 import { createStore, type DatabaseLike, type Store } from "./store.js";
 import type { IssueRow, SweepResult } from "./types.js";
@@ -19,6 +20,8 @@ function row(overrides: Partial<IssueRow> = {}): IssueRow {
     blockedBy: 0,
     closingPr: null,
     subtasks: null,
+    parent: null,
+    board: null,
     ...overrides,
   };
 }
@@ -35,11 +38,13 @@ function result(overrides: Partial<SweepResult> = {}): SweepResult {
 }
 
 let store: Store;
+let db: Database.Database;
 
 beforeEach(() => {
-  const db = new Database(":memory:");
+  db = new Database(":memory:");
   for (const statement of MIGRATIONS) db.exec(statement);
-  store = createStore(db as unknown as DatabaseLike);
+  // A board move made from the panel half a second after the fixture's sweep.
+  store = createStore(db as unknown as DatabaseLike, () => 1_700_000_000_500);
 });
 
 describe("createStore", () => {
@@ -79,6 +84,30 @@ describe("createStore", () => {
       truncated: true,
       lastError: null,
     });
+  });
+
+  it("keeps a failed repository's rows from the sweep before", () => {
+    store.replaceAll(result({ rows: [row(), row({ repo: "acme/gadgets", number: 3 })] }));
+    store.replaceAll(result({ rows: [row()], failedRepos: ["acme/gadgets"] }));
+    expect(store.readRows().map((entry) => `${entry.repo}#${entry.number}`)).toEqual([
+      "acme/gadgets#3",
+      "acme/widgets#12",
+    ]);
+  });
+
+  it("keeps the blockers it had when the dependencies query fails", () => {
+    store.replaceAll(result({ rows: [row({ blockedBy: 2, closingPr: 40 })] }));
+    store.replaceAll(result({ rows: [row()], relationsMissing: true, sweptAt: 1_700_000_001_000 }));
+    expect(store.readRows()[0]).toMatchObject({ blockedBy: 2, closingPr: 40 });
+  });
+
+  it("leaves out an issue another page has since seen closed", () => {
+    store.replaceAll(result());
+    createIssueTable(db as never).write(
+      [{ repo: "acme/widgets", number: 12, core: { number: 12, title: "t", url: "u", state: "CLOSED", updatedAt: "2030-01-01T00:00:00Z" } }],
+      1_700_000_001_000,
+    );
+    expect(store.readRows()).toEqual([]);
   });
 
   it("records the repositories the project filter held back", () => {
@@ -214,7 +243,7 @@ describe("setRowStatus", () => {
   it("gives way to the next sweep, which is the board's own answer", () => {
     store.replaceAll(result({ rows: [row({ boardStatus: "Ready" })] }));
     store.setRowStatus("acme/widgets", 12, "In Progress");
-    store.replaceAll(result({ rows: [row({ boardStatus: "Backlog" })] }));
+    store.replaceAll(result({ rows: [row({ boardStatus: "Backlog" })], sweptAt: 1_700_000_001_000 }));
 
     expect(store.readRows()[0]!.boardStatus).toBe("Backlog");
   });

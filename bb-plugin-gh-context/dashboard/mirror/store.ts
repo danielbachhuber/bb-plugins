@@ -8,6 +8,7 @@
 // never stored, so changing how one is defined never needs a refetch.
 import type { Database } from "better-sqlite3";
 
+import { createIssueTable, type IssueCore } from "../../context/issue-record.js";
 import { createPullRequestTable, type PullRequestCore } from "../../context/pull-request-record.js";
 
 import type {
@@ -106,24 +107,28 @@ export function createStore(db: Database, now: () => number = Date.now) {
   const countPrs = db.prepare(
     `SELECT COUNT(*) AS n FROM pull_request_lists WHERE list = 'dashboard' AND lower(repo) = lower(?)`,
   );
-  const upsertIssue = db.prepare(
-    `INSERT INTO dashboard_issues (id, repository, number, updated_at, data) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET repository = excluded.repository, number = excluded.number,
-       updated_at = excluded.updated_at, data = excluded.data`,
-  );
+  // Issues are shared records too, on the Dashboard's list, with their events
+  // in the Dashboard's own table, keyed by node id.
+  const issues = createIssueTable(db as never);
   const upsertIssueItem = db.prepare(
     `INSERT INTO dashboard_issue_timeline_items (id, issue_id, data) VALUES (?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET issue_id = excluded.issue_id, data = excluded.data`,
   );
+  const listedIssues = `FROM issue_lists l
+     JOIN issues i ON i.repo = lower(l.repo) AND i.number = l.number
+     WHERE l.list = 'dashboard' AND lower(l.repo) = lower(?) AND json_extract(i.core, '$.updatedAt') >= ?`;
   const selectIssues = db.prepare(
-    `SELECT id, data FROM dashboard_issues WHERE repository = ? AND updated_at >= ? ORDER BY number`,
+    `SELECT json_extract(i.core, '$.id') AS id, i.core AS data ${listedIssues} ORDER BY i.number`,
   );
   const selectIssueItems = db.prepare(
     `SELECT t.issue_id AS issue, t.data FROM dashboard_issue_timeline_items t
-     JOIN dashboard_issues i ON i.id = t.issue_id
-     WHERE i.repository = ? AND i.updated_at >= ?`,
+     JOIN issues i ON json_extract(i.core, '$.id') = t.issue_id
+     JOIN issue_lists l ON l.list = 'dashboard' AND lower(l.repo) = i.repo AND l.number = i.number
+     WHERE i.repo = lower(?) AND json_extract(i.core, '$.updatedAt') >= ?`,
   );
-  const countIssues = db.prepare(`SELECT COUNT(*) AS n FROM dashboard_issues WHERE repository = ?`);
+  const countIssues = db.prepare(
+    `SELECT COUNT(*) AS n FROM issue_lists WHERE list = 'dashboard' AND lower(repo) = lower(?)`,
+  );
   const upsertRelease = db.prepare(
     `INSERT INTO dashboard_releases (id, repository, created_at, data) VALUES (?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET created_at = excluded.created_at, data = excluded.data`,
@@ -169,10 +174,19 @@ export function createStore(db: Database, now: () => number = Date.now) {
 
     /** One page of issues, with the events that came with them. */
     upsertIssues: db.transaction((repository: string, nodes: readonly IssueNode[]) => {
-      for (const node of nodes) {
-        upsertIssue.run(node.id, repository, node.number, node.updatedAt, JSON.stringify(issueWithoutConnections(node)));
-        writeIssueItems(node.id, node.timelineItems.nodes);
-      }
+      issues.write(
+        nodes.map((node) => ({
+          repo: repository,
+          number: node.number,
+          core: issueWithoutConnections(node) as unknown as IssueCore,
+        })),
+        now(),
+      );
+      issues.addToList(
+        "dashboard",
+        nodes.map((node) => ({ repo: repository, number: node.number, extra: null })),
+      );
+      for (const node of nodes) writeIssueItems(node.id, node.timelineItems.nodes);
     }),
     upsertIssueTimelineItems: db.transaction(writeIssueItems),
     upsertTimelineItems: db.transaction(writeTimeline),

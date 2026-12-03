@@ -1,3 +1,4 @@
+import { createIssueTable, recordFromRow, rowOf } from "../context/issue-record.js";
 import { createItemStatements } from "../context/item-state.js";
 import { sortRows, type IssueRow, type SweepResult } from "./types.js";
 
@@ -22,7 +23,10 @@ export interface DatabaseLike {
 }
 
 export interface Store {
-  /** Swaps the whole listing in one transaction. The sweep is all-or-nothing. */
+  /**
+   * Saves the sweep's issues as the shared records and makes them the Issues
+   * page's list, keeping the entries of repositories whose listing failed.
+   */
   replaceAll(result: SweepResult): void;
   readRows(): IssueRow[];
   readMeta(): SweepMeta;
@@ -74,12 +78,8 @@ export interface Store {
   moves(): Map<string, number>;
 }
 
-export function createStore(db: DatabaseLike): Store {
-  const deleteRows = db.prepare(`DELETE FROM issue_rows`);
-  const insertRow = db.prepare(`INSERT INTO issue_rows (repo, number, payload) VALUES (?, ?, ?)`);
-  const selectRows = db.prepare(`SELECT payload FROM issue_rows`);
-  const selectRow = db.prepare(`SELECT payload FROM issue_rows WHERE repo = ? AND number = ?`);
-  const updateRow = db.prepare(`UPDATE issue_rows SET payload = ? WHERE repo = ? AND number = ?`);
+export function createStore(db: DatabaseLike, now: () => number = Date.now): Store {
+  const issues = createIssueTable(db);
   const selectMeta = db.prepare(`SELECT swept_at, skipped_repos, truncated, last_error FROM issue_meta WHERE id = 1`);
   const upsertMeta = db.prepare(
     `INSERT INTO issue_meta (id, swept_at, skipped_repos, truncated, last_error)
@@ -115,8 +115,15 @@ export function createStore(db: DatabaseLike): Store {
   }) as (rows: readonly IssueRow[], now: number) => void);
 
   const writeAll = db.transaction(((result: SweepResult) => {
-    deleteRows.run();
-    for (const row of result.rows) insertRow.run(row.repo, row.number, JSON.stringify(row));
+    issues.write(
+      result.rows.map((row) => recordFromRow(row, { relations: !result.relationsMissing })),
+      result.sweptAt,
+    );
+    issues.replaceList(
+      "assigned",
+      result.rows.map((row) => ({ repo: row.repo, number: row.number, extra: null })),
+      result.failedRepos,
+    );
     upsertMeta.run(
       result.sweptAt,
       JSON.stringify(result.skippedRepos ?? []),
@@ -129,13 +136,14 @@ export function createStore(db: DatabaseLike): Store {
       writeAll(result);
     },
 
-    // Sorting on read rather than trusting insertion order: SQLite makes no
-    // ordering promise without an ORDER BY, and the payload is opaque to it.
+    // An issue another writer has since seen closed is left out until the
+    // next sweep takes it off the list.
     readRows() {
       return sortRows(
-        (selectRows.all() as Array<{ payload: string }>).map(
-          (entry) => JSON.parse(entry.payload) as IssueRow,
-        ),
+        issues.readList("assigned").flatMap(({ record }) => {
+          const row = record.core?.state === "CLOSED" ? null : rowOf(record);
+          return row ? [row] : [];
+        }),
       );
     },
 
@@ -167,11 +175,13 @@ export function createStore(db: DatabaseLike): Store {
     },
 
     setRowStatus(repo, number, status) {
-      const stored = selectRow.get(repo, number) as { payload: string } | undefined;
-      if (!stored) return false;
-      const row = JSON.parse(stored.payload) as IssueRow;
-      if (row.boardStatus === status) return false;
-      updateRow.run(JSON.stringify({ ...row, boardStatus: status }), repo, number);
+      const listed = issues
+        .readList("assigned")
+        .find(({ member }) => member.repo.toLowerCase() === repo.toLowerCase() && member.number === number);
+      if (!listed) return false;
+      const board = listed.record.board ?? { onBoard: true, status: null, board: null };
+      if (board.status === status) return false;
+      issues.write([{ repo, number, board: { ...board, status } }], now());
       return true;
     },
 

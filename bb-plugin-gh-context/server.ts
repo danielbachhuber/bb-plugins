@@ -16,7 +16,8 @@ import {
 import { createGh, myReview, type Gh } from "./context/gh.js";
 import { createPullRequestTable, type DatabaseLike as TableDatabase } from "./context/pull-request-record.js";
 import { summarizeChecks } from "./context/checks.js";
-import { adoptDashboardPullRequests } from "./dashboard/mirror/adopt.js";
+import { adoptDashboardPullRequests, adoptIssues } from "./dashboard/mirror/adopt.js";
+import { createIssueTable } from "./context/issue-record.js";
 import {
   githubRepoFromRemote,
   mergeBaseToFollow,
@@ -90,6 +91,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.storage.migrate(db, MIGRATIONS);
   const store = createStore(db as unknown as DatabaseLike);
   const pullRequests = createPullRequestTable(db as unknown as TableDatabase);
+  const issueRecords = createIssueTable(db as unknown as TableDatabase);
   const harvest = createHarvestBridge(bb);
 
   // What the retired sweep plugins knew about you, copied in once.
@@ -111,12 +113,23 @@ export default async function plugin(bb: BbPluginApi) {
   } catch (error) {
     bb.log.warn(`could not move the Dashboard's pull requests: ${String(error)}`);
   }
+  // The Issues page's and the Dashboard's issues, likewise.
+  try {
+    const moved = adoptIssues(db as unknown as Parameters<typeof adoptIssues>[0]);
+    if (moved.issuesPage + moved.dashboard > 0) {
+      bb.log.info(
+        `moved ${moved.issuesPage} of the Issues page's and ${moved.dashboard} of the Dashboard's issues into the shared records`,
+      );
+    }
+  } catch (error) {
+    bb.log.warn(`could not move the issues: ${String(error)}`);
+  }
 
   // Rebuilt when the gh path setting changes, so its cache does not outlive it.
   let gh: { path: string; client: Gh } | null = null;
   async function ghClient(): Promise<Gh> {
     const { ghPath } = await settings.get();
-    if (gh?.path !== ghPath) gh = { path: ghPath, client: createGh(createGhRunner(ghPath), Date.now, pullRequests) };
+    if (gh?.path !== ghPath) gh = { path: ghPath, client: createGh(createGhRunner(ghPath), Date.now, pullRequests, issueRecords) };
     return gh.client;
   }
 

@@ -108,7 +108,8 @@ export async function runSweep(
 
   // One query for the whole sweep, skipped when there is nothing to stamp, and
   // a failure here is not worth losing the listing over: the rows are correct,
-  // they just cannot say what is blocked or what is already in review.
+  // and the stored records keep the blockers and sub-issues fetched before.
+  let relationsMissing = false;
   if (rows.length > 0) {
     try {
       const facts = await fetchIssueFacts(gh);
@@ -121,6 +122,7 @@ export async function runSweep(
       }
     } catch (error) {
       if (error instanceof GhUnavailableError) throw error;
+      relationsMissing = true;
     }
   }
 
@@ -132,6 +134,7 @@ export async function runSweep(
     failedRepos,
     skippedRepos,
     sweptAt: now(),
+    ...(relationsMissing ? { relationsMissing } : {}),
   };
 }
 

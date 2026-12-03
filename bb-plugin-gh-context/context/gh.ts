@@ -12,6 +12,7 @@ import type { CheckEntry } from "@danielb/gh-shared/gh";
 import { checkEntries, summarizeChecks, type Checks, type RollupEntry } from "./checks.js";
 import type { MyReview } from "./contract.js";
 import type { IssueRef } from "./rules.js";
+import { ISSUE_FIELDS, recordFromGhIssue, type IssueCore, type IssueJson, type IssueTable } from "./issue-record.js";
 
 /**
  * The only module that runs `gh`.
@@ -100,12 +101,6 @@ export const RECORD_MAX_AGE_MS = 6 * 60_000;
 
 const ANSWER_TTL_MS = 5 * 60_000;
 const FAILURE_TTL_MS = 60_000;
-
-interface IssueJson {
-  title?: unknown;
-  state?: unknown;
-  assignees?: Array<{ login?: unknown }>;
-}
 
 /** `gh pr view --json`'s shape, which `gh pr list --json` shares. */
 export interface PullRequestJson {
@@ -234,16 +229,12 @@ export function myReview(pr: GhPullRequest, viewer: string | null, requestedOfMe
   return direct || (open && requestedOfMe) ? "requested" : null;
 }
 
-function parseIssue(json: IssueJson): GhIssue | null {
-  if (typeof json.title !== "string" || typeof json.state !== "string") return null;
-  const assignees = (json.assignees ?? [])
-    .map((assignee) => assignee.login)
-    .filter((login): login is string => typeof login === "string")
-    .map((login) => login.toLowerCase());
+function issueFromCore(core: IssueCore): GhIssue {
   return {
-    title: json.title,
-    state: json.state.toUpperCase() === "OPEN" ? "open" : "closed",
-    assignees,
+    title: core.title,
+    // `gh issue view` answers for a pull request's number too, as MERGED.
+    state: core.state === undefined || core.state === "OPEN" ? "open" : "closed",
+    assignees: (core.assignees ?? []).map((assignee) => assignee.login.toLowerCase()),
   };
 }
 
@@ -356,7 +347,12 @@ export function parseStack(json: StackJson): GhStack | null {
  * `snapshots` answers for pull requests a sweep fetched in the last few
  * minutes, before the cache and before `gh`.
  */
-export function createGh(runner: GhRunner, now: () => number = Date.now, table?: PullRequestTable): Gh {
+export function createGh(
+  runner: GhRunner,
+  now: () => number = Date.now,
+  table?: PullRequestTable,
+  issues?: IssueTable,
+): Gh {
   const cache = new Map<string, { value: unknown; expiresAt: number }>();
 
   async function cached<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
@@ -373,22 +369,24 @@ export function createGh(runner: GhRunner, now: () => number = Date.now, table?:
   }
 
   return {
-    issue(ref) {
-      return cached(`issue:${ref.repo}#${ref.number}`, async () =>
-        parseIssue(
+    async issue(ref) {
+      const stored = issues?.get(ref.repo, ref.number) ?? null;
+      const fresh = stored?.core !== undefined && now() - (stored.fetchedAt.core ?? 0) <= RECORD_MAX_AGE_MS;
+      if (stored?.core && fresh) return issueFromCore(stored.core);
+      const fetched = await cached(`issue:${ref.repo}#${ref.number}`, async () => {
+        const record = recordFromGhIssue(
+          ref.repo,
+          ref.number,
           JSON.parse(
-            await runner.run([
-              "issue",
-              "view",
-              String(ref.number),
-              "--repo",
-              ref.repo,
-              "--json",
-              "title,state,assignees",
-            ]),
+            await runner.run(["issue", "view", String(ref.number), "--repo", ref.repo, "--json", ISSUE_FIELDS]),
           ) as IssueJson,
-        ),
-      );
+        );
+        // A pull request's number answers too; it is not saved as an issue.
+        if (record && !record.core?.url.includes("/pull/")) issues?.write([record], now());
+        return record;
+      });
+      const core = issues?.get(ref.repo, ref.number)?.core ?? fetched?.core ?? stored?.core;
+      return core ? issueFromCore(core) : null;
     },
     viewer() {
       return cached("viewer", async () => {

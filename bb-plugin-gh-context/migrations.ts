@@ -391,4 +391,26 @@ export const MIGRATIONS = [
   `SELECT 1`,
   `SELECT 1`,
   `SELECT 1`,
+  // --- One record per issue ---
+  // The Issues page, the Dashboard, the Milestones page, and the banner all
+  // read and write these, the same way as the pull request records.
+  `CREATE TABLE IF NOT EXISTS issues (
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     core TEXT, core_at INTEGER,
+     board TEXT, board_at INTEGER,
+     relations TEXT, relations_at INTEGER,
+     PRIMARY KEY (repo, number)
+   )`,
+  `CREATE TABLE IF NOT EXISTS issue_lists (
+     list TEXT NOT NULL,
+     repo TEXT NOT NULL,
+     number INTEGER NOT NULL,
+     extra TEXT NOT NULL,
+     PRIMARY KEY (list, repo, number)
+   )`,
+  `CREATE INDEX IF NOT EXISTS issues_node_id ON issues (json_extract(core, '$.id'))`,
+  `CREATE INDEX IF NOT EXISTS issue_lists_item ON issue_lists (lower(repo), number)`,
+  // The Issues page's rows are moved into the records at startup, as the
+  // Dashboard's mirrored issues are, by adoptIssues.
 ];

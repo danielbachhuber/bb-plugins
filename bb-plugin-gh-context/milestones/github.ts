@@ -23,6 +23,9 @@ export interface StoredIssue {
   addedAt: number;
   /** Where an open issue stands; closed issues read "nobody" and nothing reads it. */
   standing: IssueStanding;
+  /** GitHub's own fields, kept so the shared issue record has them. */
+  stateReason?: string | null;
+  updatedAt?: string;
 }
 
 /** An open milestone and every issue in it, as stored. */
@@ -41,7 +44,7 @@ export interface StoredMilestone {
 }
 
 const ISSUE_FIELDS = `
-  number title url state stateReason createdAt closedAt
+  number title url state stateReason createdAt updatedAt closedAt
   assignees(first: 5) { nodes { login } }
   timelineItems(itemTypes: [MILESTONED_EVENT], last: 3) {
     nodes { ... on MilestonedEvent { createdAt milestoneTitle } }
@@ -91,6 +94,8 @@ export interface RawIssue {
   state: "OPEN" | "CLOSED";
   stateReason: string | null;
   createdAt: string;
+  /** Optional, so a fixture without it still parses. */
+  updatedAt?: string;
   closedAt: string | null;
   assignees: { nodes: Array<{ login: string }> };
   timelineItems: { nodes: Array<{ createdAt?: string; milestoneTitle?: string }> };
@@ -155,6 +160,8 @@ export function toStoredIssue(issue: RawIssue, milestoneTitle: string): StoredIs
     closedAt: issue.closedAt === null ? null : Date.parse(issue.closedAt),
     addedAt: addedAt(issue, milestoneTitle),
     standing: open ? standingOf(issue) : "nobody",
+    stateReason: issue.stateReason,
+    ...(issue.updatedAt ? { updatedAt: issue.updatedAt } : {}),
   };
 }
 
