@@ -550,6 +550,9 @@ export interface ReviewListViewProps {
   threadStatus?: (threadId: string | null) => ThreadStatus | null;
 }
 
+/** The runs drawn in the right-hand column: requests put off until later. */
+const SIDE_RUNS = ["snoozed"];
+
 export function ReviewListView({
   listing,
   now,
@@ -599,7 +602,7 @@ export function ReviewListView({
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-5">
-        <div className="mx-auto w-full max-w-6xl space-y-5">
+        <div className="mx-auto w-full max-w-7xl space-y-5 2xl:max-w-[112rem]">
           {listing.lastError ? (
             <p className="rounded-lg border border-border p-3 text-sm text-destructive">
               {listing.lastError}
@@ -645,8 +648,10 @@ export function ReviewListView({
                 ) : null;
               }}
               // Every row stays open, since each review is one to do, except a
-              // snoozed one, which closes to one line at the bottom.
+              // snoozed one, which closes to one line in the right-hand column.
               collapsible="later"
+              order="given"
+              sideRuns={SIDE_RUNS}
               summaryAction={
                 onBatch ? <BatchButton count={listing.rows.filter(canBatch).length} onBatch={onBatch} /> : undefined
               }

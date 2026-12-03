@@ -296,7 +296,7 @@ describe("tiers", () => {
         ],
       }),
     );
-    await slot.findByText("Draft");
+    await slot.findByText("Fresh");
     expect(titles(slot)).toEqual(["Re-review", "Overdue", "Reviewing", "Fresh", "Draft"]);
   });
 
@@ -347,12 +347,20 @@ describe("tiers", () => {
     expect(await slot.findByText("3 new")).toBeInTheDocument();
   });
 
-  it("folds Later after five rows", async () => {
-    const rows = Array.from({ length: 7 }, (_, index) =>
-      freshRow({ number: index + 1, title: `Snoozed item ${index + 1}`, snoozedUntil: "2099-01-01" }),
-    );
+  it("draws snoozed requests in their own section, every one of them, after the rest", async () => {
+    const rows = [
+      freshRow({ number: 8, title: "Fresh" }),
+      ...Array.from({ length: 7 }, (_, index) =>
+        freshRow({ number: index + 1, title: `Snoozed item ${index + 1}`, snoozedUntil: "2099-01-01" }),
+      ),
+    ];
     const slot = render(listing({ rows }));
-    expect(await slot.findByRole("button", { name: "2 more" })).toBeInTheDocument();
+    const snoozed = await slot.findByRole("region", { name: "snoozed" });
+    expect(snoozed.querySelectorAll("li")).toHaveLength(7);
+    expect(slot.getAllByRole("region").map((section) => section.getAttribute("aria-label"))).toEqual([
+      "to review",
+      "snoozed",
+    ]);
   });
 
   it("shows a tab of only Later rows as the list, not the empty state", async () => {

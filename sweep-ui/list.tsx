@@ -81,11 +81,12 @@ export interface SweepListProps {
   summaryAction?: ReactNode;
   /**
    * Draws the rows under a heading per run, in the runs' order, each run's rows
-   * in the order given: the Now runs in a wide column, and the Next and Later
-   * runs beside them on a wide window, or below on a narrow one. A stack whose
-   * rows sit in different runs is drawn as separate rows.
+   * in the order given. The runs named here go in a narrower column to the
+   * right, the rest in a wide column on the left. Where the list is narrower
+   * than 72rem, the right column moves under the left one. A stack whose rows
+   * sit in different runs is drawn as separate rows.
    */
-  columns?: boolean;
+  sideRuns?: readonly string[];
 }
 
 const TIERS: Tier[] = ["now", "next", "later"];
@@ -111,7 +112,7 @@ export function SweepList({
   renderComments,
   order = "tier",
   summaryAction,
-  columns = false,
+  sideRuns,
 }: SweepListProps) {
   const [filter, setFilter] = useState<string | null>(null);
   // Rows opened or closed by hand. Open state lives only as long as the panel.
@@ -225,7 +226,18 @@ export function SweepList({
     </li>
   );
 
-  if (columns) {
+  const summary = summaryAction ? (
+    <div className="flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <SummarySquares runs={runs} items={items} value={active} onChange={setFilter} />
+      </div>
+      <div className="shrink-0">{summaryAction}</div>
+    </div>
+  ) : (
+    <SummarySquares runs={runs} items={items} value={active} onChange={setFilter} />
+  );
+
+  if (sideRuns) {
     const groups = runs
       .map((run) => ({ run, rows: shown.filter((item) => item.runId === run.id) }))
       .filter((group) => group.rows.length > 0);
@@ -243,14 +255,19 @@ export function SweepList({
         </ul>
       </section>
     );
-    const wide = groups.filter((group) => group.run.tier === "now");
-    const side = groups.filter((group) => group.run.tier !== "now");
+    const wide = groups.filter((group) => !sideRuns.includes(group.run.id));
+    const side = groups.filter((group) => sideRuns.includes(group.run.id));
     return (
-      <div className="space-y-3">
-        <SummarySquares runs={runs} items={items} value={active} onChange={setFilter} />
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-          {wide.length ? <div className="min-w-0 space-y-5 lg:basis-3/5">{wide.map(section)}</div> : null}
-          {side.length ? <div className="min-w-0 space-y-5 lg:basis-2/5">{side.map(section)}</div> : null}
+      <div className="@container space-y-3">
+        {summary}
+        <div className="flex flex-col gap-5 @6xl:flex-row @6xl:items-start">
+          {/* Either column fills the width when the other has nothing to show. */}
+          {wide.length ? (
+            <div className={cn("min-w-0 flex-1 space-y-5", side.length && "@6xl:basis-3/5")}>{wide.map(section)}</div>
+          ) : null}
+          {side.length ? (
+            <div className={cn("min-w-0 flex-1 space-y-5", wide.length && "@6xl:basis-2/5")}>{side.map(section)}</div>
+          ) : null}
         </div>
       </div>
     );
@@ -258,16 +275,7 @@ export function SweepList({
 
   return (
     <div className="space-y-3">
-      {summaryAction ? (
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <SummarySquares runs={runs} items={items} value={active} onChange={setFilter} />
-          </div>
-          <div className="shrink-0">{summaryAction}</div>
-        </div>
-      ) : (
-        <SummarySquares runs={runs} items={items} value={active} onChange={setFilter} />
-      )}
+      {summary}
       <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card px-4">
         {blocks
           .filter((block) => !hidden.has(block))

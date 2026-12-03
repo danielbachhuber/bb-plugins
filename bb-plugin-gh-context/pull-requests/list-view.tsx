@@ -569,6 +569,9 @@ export interface PrListViewProps {
   threadStatus?: (threadId: string | null) => ThreadStatus | null;
 }
 
+/** The runs drawn in the right-hand column: nothing to do on them yet. */
+const SIDE_RUNS = ["waiting", "drafts"];
+
 export function PrListView({
   listing,
   now,
@@ -672,9 +675,10 @@ export function PrListView({
               // Rows stay open, so each pull request shows its actions, except
               // the ones waiting on someone else, which close to one line.
               collapsible="later"
-              // A section per run, newest first within each.
+              // A section per run, newest first within each, with the ones
+              // waiting on someone else to the right.
               order="given"
-              columns
+              sideRuns={SIDE_RUNS}
               Link={UrlLink}
               renderStartThread={(item) => {
                 const row = rowsByKey.get(item.key);

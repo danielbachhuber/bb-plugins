@@ -389,7 +389,7 @@ export function Rows() {
     <StoryCard>
       <StoryRow
         label="Every run"
-        hint="Two re-reviews, one with a thread and one with failing checks; one waiting too long; one reviewing with a note; two to review, one with no other reviewers, no checks, and no project checked out; a draft; and a request snoozed for four days, closed to one line at the bottom. The re-review with a thread and the draft are in one stack."
+        hint="Two re-reviews, one with a thread and one with failing checks; one waiting too long; one reviewing with a note; two to review, one with no other reviewers, no checks, and no project checked out; a draft; and a request snoozed for four days, closed to one line in the Snoozed section. The re-review with a thread and the draft are in one stack."
       >
         <Frame listing={everything} />
       </StoryRow>
@@ -495,7 +495,7 @@ const LONG_TITLES = [
   "WIP: gadget usage charts",
 ];
 
-/** Many snoozed requests, so the fold after five Later rows shows. */
+/** Many snoozed requests, so the Snoozed section runs long. */
 const long: Listing = {
   ...baseline,
   rows: [
@@ -513,13 +513,13 @@ const long: Listing = {
 };
 
 /**
- * A long list: the Now and Next rows at the top, then the first five Later
- * rows, with the rest folded into "N more".
+ * A long list: the requests to review in their sections on the left, and
+ * eight snoozed ones, one line each, in the Snoozed section on the right.
  */
 export function LongList() {
   return (
     <StoryCard>
-      <StoryRow label="Long list" hint="Eight snoozed requests, one line each, three of them folded.">
+      <StoryRow label="Long list" hint="Eight snoozed requests, one line each, in their own section.">
         <Frame listing={long} />
       </StoryRow>
     </StoryCard>

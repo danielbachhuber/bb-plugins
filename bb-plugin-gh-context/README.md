@@ -30,7 +30,7 @@ repositories checked out here. Each row is flagged with what needs you: a
 conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
 The rows sit in sections, newest first within each: **Ready to merge**,
 **Working**, and **Need you** on the left, and **Waiting** and **Drafts**
-beside them, or below them in a narrow window. **Start thread** opens bb's composer with the skills those flags call for and
+beside them, or below them when the page is narrower than 72rem. **Start thread** opens bb's composer with the skills those flags call for and
 runs the thread on the pull request's own branch.
 
 ### Review requests, ordered Now, Next, and Later
@@ -39,9 +39,9 @@ runs the thread on the pull request's own branch.
 
 The **Reviews** page lists every open pull request waiting on a review from
 you or one of your teams. Re-reviews and requests older than **Stale after**
-come first. **Start review** starts a review thread in a new worktree,
-**Snooze** sinks a request until a day you pick, and **Batch** starts several
-reviews at once.
+come first, in a section per run. **Start review** starts a review thread in
+a new worktree, **Snooze** moves a request to the Snoozed column on the right
+until a day you pick, and **Batch** starts several reviews at once.
 
 ### Assigned issues, by what needs you and by board status
 

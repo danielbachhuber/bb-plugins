@@ -913,8 +913,9 @@ function SplitList({
   };
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <section aria-label="Needs you" className="min-w-0 lg:basis-3/5">
+    <div className="@container">
+    <div className="flex flex-col gap-6 @6xl:flex-row @6xl:items-start">
+      <section aria-label="Needs you" className="min-w-0 @6xl:basis-3/5">
         {mine.length ? (
           <div className="space-y-3">
             <SummarySquares
@@ -935,7 +936,7 @@ function SplitList({
         )}
       </section>
       {restCount ? (
-        <section aria-label="Everything else" className="min-w-0 lg:basis-2/5">
+        <section aria-label="Everything else" className="min-w-0 @6xl:basis-2/5">
           <SummarySquares
             label="Everything else by status"
             runs={groupRuns}
@@ -966,6 +967,7 @@ function SplitList({
           </div>
         </section>
       ) : null}
+    </div>
     </div>
   );
 }
