@@ -8,6 +8,7 @@ import {
   pinOf,
   runOf,
   sortPrs,
+  stackHolds,
   stageOf,
   type ListedPr,
   type TierInputs,
@@ -208,5 +209,35 @@ describe("parseStaleAfterDays", () => {
 
   it("falls back to three for anything else", () => {
     for (const raw of ["", "0", "-2", "1.5", "soon"]) expect(parseStaleAfterDays(raw)).toBe(3);
+  });
+});
+
+describe("stackHolds", () => {
+  function stacked(numbers: number[], states: Array<"open" | "merged"> = numbers.map(() => "open")) {
+    const entries = numbers.map((number, i) => ({ number, title: "", url: "", state: states[i]!, approved: false }));
+    return (number: number, overrides: Partial<ListedPr> = {}) =>
+      pr({ number, stack: { number: 9, position: numbers.indexOf(number) + 1, size: numbers.length, entries }, ...overrides });
+  }
+  const READY = { flags: ["merge-ready"], approvedBy: ["hubber"], waitingOn: [] };
+
+  it("holds a ready pull request back while one below it is not ready", () => {
+    const at = stacked([10, 11, 12]);
+    const rows = [at(10, READY), at(11), at(12, READY)];
+    const held = stackHolds(rows);
+    expect([...held]).toEqual([["acme/widgets#12", [11]]]);
+    const withHeld = { ...inputs, held };
+    expect(runOf(rows[2]!, withHeld)).toBe("waiting");
+    expect(runOf(rows[0]!, withHeld)).toBe("ready");
+    expect(flagsFor(rows[2]!, withHeld)[0]).toEqual({ kind: "blocked", text: "Waiting on #11 below it" });
+  });
+
+  it("lets the stack through once every open one below is ready", () => {
+    const at = stacked([10, 11, 12], ["merged", "open", "open"]);
+    expect(stackHolds([at(11, READY), at(12, READY)]).size).toBe(0);
+  });
+
+  it("holds one whose lower pull request is not in the listing", () => {
+    const at = stacked([10, 11]);
+    expect(stackHolds([at(11, READY)]).get("acme/widgets#11")).toEqual([10]);
   });
 });

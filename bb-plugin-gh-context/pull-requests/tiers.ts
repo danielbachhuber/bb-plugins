@@ -75,6 +75,11 @@ export interface ListedPr {
 export interface TierInputs {
   staleAfterDays: number;
   now: number;
+  /**
+   * The ready pull requests held back by their stack, keyed by `repo#number`,
+   * with the open ones below them that are not ready yet. From `stackHolds`.
+   */
+  held?: ReadonlyMap<string, number[]>;
 }
 
 /** Every run in the order the summary and the sections draw them. */
@@ -124,8 +129,40 @@ const RUN_OF_SECTION: Record<(typeof DISPLAY_SECTIONS)[number], string> = {
   "awaiting-review": "waiting",
 };
 
-export function runOf(row: ListedPr): string {
-  return RUN_OF_SECTION[sectionForRow(row)];
+/**
+ * The row's run. A ready pull request whose stack holds it back waits
+ * instead: GitHub merges a stack from the bottom, so it is not ready until
+ * every open one below it is.
+ */
+export function runOf(row: ListedPr, inputs?: Pick<TierInputs, "held">): string {
+  const run = RUN_OF_SECTION[sectionForRow(row)];
+  return run === "ready" && inputs?.held?.has(`${row.repo}#${row.number}`) ? "waiting" : run;
+}
+
+/**
+ * Each ready pull request in a stack that has an open pull request below it
+ * that is not ready to merge, with those pull requests' numbers, bottom
+ * first. One below it that is not in the listing, such as someone else's,
+ * holds it too, since it has to merge first.
+ */
+export function stackHolds(rows: readonly ListedPr[]): Map<string, number[]> {
+  const byKey = new Map(rows.map((row) => [`${row.repo}#${row.number}`, row]));
+  const holds = new Map<string, number[]>();
+  for (const row of rows) {
+    if (!row.stack || runOf(row) !== "ready") continue;
+    const index = row.stack.entries.findIndex((entry) => entry.number === row.number);
+    if (index <= 0) continue;
+    const blocking = row.stack.entries
+      .slice(0, index)
+      .filter((entry) => {
+        if (entry.state !== "open") return false;
+        const below = byKey.get(`${row.repo}#${entry.number}`);
+        return !below || runOf(below) !== "ready";
+      })
+      .map((entry) => entry.number);
+    if (blocking.length) holds.set(`${row.repo}#${row.number}`, blocking);
+  }
+  return holds;
 }
 
 /**
@@ -161,6 +198,10 @@ export function isStale(row: ListedPr, inputs: TierInputs): boolean {
  */
 export function flagsFor(row: ListedPr, inputs: TierInputs): Flag[] {
   const flags: Flag[] = [];
+  const holding = inputs.held?.get(`${row.repo}#${row.number}`);
+  if (holding) {
+    flags.push({ kind: "blocked", text: `Waiting on ${holding.map((number) => `#${number}`).join(", ")} below it` });
+  }
   if (isStale(row, inputs)) {
     const days = Math.floor((inputs.now - row.updatedAt) / DAY);
     flags.push({ kind: "stale", text: `Waiting ${days} ${days === 1 ? "day" : "days"}` });
@@ -179,13 +220,13 @@ export function flagsFor(row: ListedPr, inputs: TierInputs): Flag[] {
  */
 export function pinOf(row: ListedPr, inputs: TierInputs): 0 | 1 | null {
   if (isStale(row, inputs)) return 0;
-  if (runOf(row) === "working") return 1;
+  if (runOf(row, inputs) === "working") return 1;
   return null;
 }
 
 /** A row the list closes to one line: one waiting on someone else. */
-export function isMinimized(row: ListedPr): boolean {
-  return PR_RUNS.find((run) => run.id === runOf(row))?.tier === "later";
+export function isMinimized(row: ListedPr, inputs?: Pick<TierInputs, "held">): boolean {
+  return PR_RUNS.find((run) => run.id === runOf(row, inputs))?.tier === "later";
 }
 
 /**
@@ -195,7 +236,7 @@ export function isMinimized(row: ListedPr): boolean {
  * break ties, so rows sharing a timestamp do not reshuffle between sweeps.
  */
 export function sortPrs(rows: ListedPr[], inputs: TierInputs): ListedPr[] {
-  const keyed = rows.map((row) => ({ row, group: isMinimized(row) ? 1 : 0, pin: pinOf(row, inputs) ?? 2 }));
+  const keyed = rows.map((row) => ({ row, group: isMinimized(row, inputs) ? 1 : 0, pin: pinOf(row, inputs) ?? 2 }));
   keyed.sort(
     (a, b) =>
       a.group - b.group ||

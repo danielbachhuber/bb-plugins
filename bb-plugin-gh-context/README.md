@@ -31,6 +31,9 @@ conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
 The rows sit in sections, newest first within each: **Ready to merge**,
 **Working**, and **Need you** on the left, and **Waiting** and **Drafts**
 beside them, or below them when the page is narrower than 72rem.
+A stacked pull request stays in Waiting until every open one below it is
+ready to merge, since GitHub merges a stack from the bottom. Its row names
+the ones it is waiting on.
 **Resolve conflicts**, on Need you's heading, opens a list of every pull
 request there that conflicts with its base. The ones left ticked go to one
 thread, which follows the packaged `resolve-pr-conflicts` skill: it merges

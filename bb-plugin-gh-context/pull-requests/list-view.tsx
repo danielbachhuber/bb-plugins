@@ -46,6 +46,7 @@ import {
   flagsFor,
   runOf,
   sortPrs,
+  stackHolds,
   stageOf,
   type ListedPr,
   type TierInputs,
@@ -635,7 +636,7 @@ export function PrListView({
 }: PrListViewProps): ReactNode {
   if (!listing) return <SweepingPullRequests />;
 
-  const inputs: TierInputs = { staleAfterDays: listing.staleAfterDays, now };
+  const inputs: TierInputs = { staleAfterDays: listing.staleAfterDays, now, held: stackHolds(listing.rows) };
 
   // The repository only earns a place on the row when it varies.
   const showRepo = new Set(listing.rows.map((row) => row.repo)).size > 1;
@@ -645,7 +646,7 @@ export function PrListView({
   const rowsByKey = new Map(sorted.map((row) => [keyOf(row), row]));
   const items: SweepItem[] = sorted.map((row) => ({
     key: keyOf(row),
-    runId: runOf(row),
+    runId: runOf(row, inputs),
     stack: sweepStackOf(row),
     title: row.title,
     url: row.url,
