@@ -69,32 +69,52 @@ function Lightbox({
   onShow?: (index: number) => void;
 }) {
   const count = versions.length;
-  // Kept while the dialog closes and opens again, so the next screenshot opens at the same size.
   const [zoom, setZoom] = useState(1);
   const scroller = useRef<HTMLDivElement | null>(null);
+  // True from opening until the user zooms: each image that finishes loading fits again.
+  const autoFit = useRef(false);
   const show = (index: number) => {
     const next = Math.max(0, Math.min(count - 1, index));
     onOpenChange(next);
     onShow?.(next);
   };
-  const step = (direction: 1 | -1) =>
+  const step = (direction: 1 | -1) => {
+    autoFit.current = false;
     setZoom((current) =>
       direction > 0
         ? (zoomSteps.find((value) => value > current + 0.001) ?? current)
         : ([...zoomSteps].reverse().find((value) => value < current - 0.001) ?? current),
     );
-  // Read once, on click: the widest version's width against the space the dialog has.
+  };
+  const actualSize = () => {
+    autoFit.current = false;
+    setZoom(1);
+  };
+  // Read on open, as each image loads, and on click: the widest version's width
+  // against the space the dialog has, never past 100%.
   const fit = () => {
     const element = scroller.current;
     const widest = Math.max(0, ...Array.from(element?.querySelectorAll("img") ?? []).map((image) => image.naturalWidth));
     if (element && widest > 0) setZoom(Math.min(1, element.clientWidth / widest));
+  };
+  // A screenshot wider than the dialog opens fitted to it; a narrower one opens at 100%.
+  const isOpen = open !== null;
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    autoFit.current = true;
+    setZoom(1);
+    fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the dialog opens
+  }, [isOpen]);
+  const onImageLoad = () => {
+    if (autoFit.current) fit();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     // The dialog is portaled, but React still bubbles its keys to the panel underneath.
     if (event.key === "-" || event.key === "=" || event.key === "+" || event.key === "0") {
       event.preventDefault();
       event.stopPropagation();
-      if (event.key === "0") setZoom(1);
+      if (event.key === "0") actualSize();
       else step(event.key === "-" ? -1 : 1);
       return;
     }
@@ -138,7 +158,7 @@ function Lightbox({
             <button
               type="button"
               className="w-11 rounded-md py-1 text-center text-xs tabular-nums text-muted-foreground outline-none hover:text-foreground"
-              onClick={() => setZoom(1)}
+              onClick={actualSize}
               title="Actual size (0)"
             >
               {Math.round(zoom * 100)}%
@@ -155,7 +175,7 @@ function Lightbox({
           <div className="grid" style={{ zoom }}>
             {versions.map((version, index) => (
               <div key={`${index}:${version.name}`} className={cn("[grid-area:1/1]", open === index ? "visible" : "invisible")} aria-hidden={open !== index}>
-                {open === null ? null : <img src={imageUrl(index) ?? undefined} alt={version.label} className="max-w-none" />}
+                {open === null ? null : <img src={imageUrl(index) ?? undefined} alt={version.label} className="max-w-none" onLoad={onImageLoad} />}
               </div>
             ))}
           </div>
