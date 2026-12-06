@@ -23,8 +23,8 @@ import { THREAD_INSTRUCTIONS } from "./view/instructions.js";
 import { fetchArgsFor, threadEnvironment } from "./view/thread-environment.js";
 import { itemThreadPrompt } from "./view/thread-prompt.js";
 import { MAX_IMAGE_BYTES, feedbackMessage, hasFeedback, imageMime, type Feedback } from "./view/review.js";
-import { fillDraft, fillNote, itemThreads, messageTargets, parseView, readView, usesDraft, usesNote, type Action, type View } from "./view/schema.js";
-import { MIGRATIONS, completedUnanswered, createStore, describeItems, openItemCount, openItems, revisedAfterNote, stateAfterAction, viewFor, type ActionResult, type StoredImage, type StoredView } from "./view/store.js";
+import { fillDraft, fillNote, isQuiet, itemThreads, messageTargets, parseView, readView, usesDraft, usesNote, type Action, type View } from "./view/schema.js";
+import { MIGRATIONS, changedButClosed, completedUnanswered, createStore, describeItems, openItemCount, openItems, revisedAfterNote, stateAfterAction, viewFor, type ActionResult, type StoredImage, type StoredView } from "./view/store.js";
 
 export { rpcContract };
 
@@ -593,6 +593,7 @@ export default async function plugin(bb: BbPluginApi) {
             const previous = store.forThread(threadId).find((candidate) => candidate.key === key);
             const unanswered = completedUnanswered(view, previous);
             const revised = revisedAfterNote(view, previous);
+            const stillClosed = changedButClosed(view, previous, revised);
             let stored = store.publish(threadId, key, view, ctx.cwd ?? null, now());
             for (const item of revised) {
               stored = store.setItem(stored.id, item.id, { state: "open", result: previous!.items[item.id]!.result }, now()) ?? stored;
@@ -610,6 +611,16 @@ export default async function plugin(bb: BbPluginApi) {
               return [`Replaced "${earlier.view.title}" (${other}): it is no longer above the composer.`];
             });
             const count = view.sections.reduce((sum, section) => sum + section.items.length, 0);
+            // Count what the user will see open, not what the file holds: an
+            // item they already answered keeps that answer when it comes back.
+            const asks = view.sections.reduce((sum, section) => sum + section.items.filter((item) => !isQuiet(view, item)).length, 0);
+            const open = openItemCount(stored);
+            const headline =
+              asks === 0
+                ? `Published "${view.title}" (${count} items) as view ${stored.id}. It is above this thread's composer.`
+                : open === 0
+                  ? `Published "${view.title}" (${count} items, 0 open) as view ${stored.id}. Nothing is open above this thread's composer: every item is already answered, dismissed, or complete.`
+                  : `Published "${view.title}" (${count} items, ${open} open) as view ${stored.id}. It is above this thread's composer.`;
             // An earlier question the agent asked again under a new key, or
             // that its work made moot, stays above the composer until it is
             // taken down, so name each one still open.
@@ -634,8 +645,18 @@ export default async function plugin(bb: BbPluginApi) {
             return {
               exitCode: 0,
               stdout: [
-                `Published "${view.title}" (${count} items) as view ${stored.id}. It is above this thread's composer.`,
+                headline,
                 ...warnings.map((warning) => `Warning: ${warning}`),
+                ...stillClosed.map((item) => {
+                  const record = previous!.items[item.id]!;
+                  const how =
+                    record.state === "dismissed"
+                      ? "the user dismissed it"
+                      : record.result !== null
+                        ? `the user already answered it with "${record.result.label}"`
+                        : "it was already complete";
+                  return `Warning: ${item.id} changed, but ${how}, so it stays closed. If this is a new question, give it a new id.`;
+                }),
                 ...unanswered.map(
                   (item) =>
                     `Warning: ${item.id} is marked complete, but the user never pressed one of its buttons. Unless they answered it in chat, publish it again without "complete" so they can still decide.`,

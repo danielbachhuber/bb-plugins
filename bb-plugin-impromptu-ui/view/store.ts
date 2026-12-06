@@ -222,6 +222,29 @@ export function revisedAfterNote(view: View, previous: StoredView | undefined): 
 }
 
 /**
+ * Items the user already answered or dismissed that this publish changes, and
+ * that stay closed: the button they pressed sent no note, so the new version
+ * keeps their answer. The agent may mean it as a new question, which would
+ * never show, so the publish names each one. `reopened` is what
+ * `revisedAfterNote` already reopened.
+ */
+export function changedButClosed(view: View, previous: StoredView | undefined, reopened: Item[]): Item[] {
+  if (previous === undefined) return [];
+  const before = new Map(previous.view.sections.flatMap((section) => section.items.map((item) => [item.id, item])));
+  const content = ({ status: _status, ...rest }: Item) => JSON.stringify(rest);
+  const skip = new Set(reopened.map((item) => item.id));
+  return view.sections.flatMap((section) =>
+    section.items.filter((item) => {
+      const record = previous.items[item.id];
+      const old = before.get(item.id);
+      if (skip.has(item.id) || old === undefined || record === undefined || record.state === "open") return false;
+      if (item.status?.complete === true) return false;
+      return content(item) !== content(old);
+    }),
+  );
+}
+
+/**
  * The view as a thread sees it. The thread that published it sees all of it;
  * a thread its items name sees only those items, without the page map, which
  * lays out items it does not have.

@@ -8,7 +8,7 @@ import plugin from "./server";
 async function start() {
   const host = createFakePluginHost({
     pluginId: "impromptu-ui",
-    sdk: { threads: { get: async () => makeThreadResponse({ id: "thr_a" }) } } as never,
+    sdk: { threads: { get: async () => makeThreadResponse({ id: "thr_a" }), send: async () => ({}) } } as never,
   });
   await plugin(host.bb);
   const cli = (...argv: string[]) => host.harness.behavior.runCli(argv, { threadId: "thr_a" } as never);
@@ -60,6 +60,40 @@ describe("bb impromptu-ui publish", () => {
     expect(result).toMatchObject({ exitCode: 0 });
     expect(result.stdout).not.toMatch(/Warning/);
     expect((await views())[0]?.view.layout).toBe("inline");
+  });
+});
+
+describe("publish says what is open", () => {
+  const pick = (id: string, title: string) => ({ id, title, actions: [answer("Show me"), answer("Skip")] });
+  const view = (...items: object[]) => viewFile({ title: "Design", sections: [{ items }] });
+  const viewIdOf = (stdout: string) => Number(/view (\d+)/.exec(stdout)![1]);
+
+  it("counts the open items", async () => {
+    const { cli } = await start();
+    const result = await cli("publish", "--file", view(pick("a", "A?"), pick("b", "B?")), "--key", "design");
+    expect(result.stdout).toMatch(/^Published "Design" \(2 items, 2 open\) as view \d+\. It is above this thread's composer\./);
+  });
+
+  it("warns when a changed item the user already answered stays closed", async () => {
+    const { cli, rpc } = await start();
+    const first = await cli("publish", "--file", view(pick("a", "A?"), pick("b", "B?")), "--key", "design");
+    const viewId = viewIdOf(first.stdout);
+    await rpc("action_run", { viewId, itemId: "a", index: 0 });
+    await rpc("item_dismiss", { viewId, itemId: "b", dismissed: true });
+    const again = await cli("publish", "--file", view(pick("a", "A, round 2?"), pick("b", "B, round 2?")), "--key", "design");
+    expect(again.stdout).toMatch(/^Published "Design" \(2 items, 0 open\) as view \d+\. Nothing is open above this thread's composer/);
+    expect(again.stdout).toMatch(/Warning: a changed, but the user already answered it with "Show me", so it stays closed\. If this is a new question, give it a new id\./);
+    expect(again.stdout).toMatch(/Warning: b changed, but the user dismissed it, so it stays closed/);
+  });
+
+  it("does not warn when the item is unchanged or marked complete", async () => {
+    const { cli, rpc } = await start();
+    const first = await cli("publish", "--file", view(pick("a", "A?"), pick("b", "B?")), "--key", "design");
+    await rpc("action_run", { viewId: viewIdOf(first.stdout), itemId: "a", index: 0 });
+    const done = { ...pick("a", "A, built"), status: { label: "Built", complete: true } };
+    const again = await cli("publish", "--file", view(done, pick("b", "B?")), "--key", "design");
+    expect(again.stdout).toMatch(/\(2 items, 1 open\)/);
+    expect(again.stdout).not.toMatch(/stays closed/);
   });
 });
 
