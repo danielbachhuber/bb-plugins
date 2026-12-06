@@ -23,11 +23,12 @@ import nowRound4 from "./view/now-round/now-summary-4.webp?url";
 import { inlineTwoView, inlineView, configAuditView, milestoneTriageView, dependabotConflictView, dependabotView, grantSectionThreads, grantSectionThreadsView, grantQuestionView, grantView, nowRoundView, reviewImages, reviewView, beforeAfterView, builtBeforeAfterView, reviewWithVerdictView, selfImproveView, refineScanView, threePrsView, staplesView, triageView } from "./view/fixtures";
 import type { Feedback } from "./view/review";
 import type { BeforeAfterLayout } from "./view/before-after-layout";
-import type { Item, View } from "./view/schema";
+import { parseView, type Item, type View } from "./view/schema";
 import { applyStatus, viewFor, type ItemRecord, type StoredView } from "./view/store";
 import { firstOpenItem, ViewPanel, type LinkedThread } from "./view/view-panel";
 import { ListPanel } from "./view/list-panel";
 import { Stacked } from "./stacked";
+import { PinChips, type PinChip } from "./view/pin-chips";
 
 export default {
   title: "impromptu-ui/Thread",
@@ -169,7 +170,10 @@ function ThreadStage({
   chatOnly = false,
   height = 860,
   images = reviewImages,
+  pins: pinned = [],
 }: {
+  /** Files pinned above the composer, as chips at the top of the card. */
+  pins?: PinChip[];
   turns: Turn[];
   /** Only the chat and composer, as the thread looked before it published the view. */
   chatOnly?: boolean;
@@ -194,6 +198,7 @@ function ThreadStage({
   const [focus, setFocus] = useState<string | null>(initialFocus);
   const [collapsedByUser, setCollapsedByUser] = useState<boolean | null>(initialCollapsed ?? null);
   const [hidden, setHidden] = useState(chatOnly);
+  const [pins, setPins] = useState(pinned);
   // A list view's buttons work here without a server: they mark rows done or skipped.
   const [items, setItems] = useState(published.items);
   const view = { ...published, items };
@@ -212,9 +217,14 @@ function ThreadStage({
           attachments={{ items: [], projectId: "proj_demo", isAttaching: false, error: null, onAttachFiles: noop, onRemove: noop }}
           stack={
             <>
-              {hidden && others.length === 0 ? null : (
+              {hidden && others.length === 0 && pins.length === 0 ? null : (
               <PromptStackCard ariaLabel="impromptu-ui">
                 <div className="divide-y divide-border">
+                <PinChips
+                  pins={pins}
+                  onUnpin={(pin) => setPins((current) => current.filter((candidate) => candidate.path !== pin.path))}
+                  link={(_, children, className) => <a href="#" className={className}>{children}</a>}
+                />
                 {hidden ? null : (
                 <ViewBanner
                   stored={view}
@@ -1013,4 +1023,56 @@ export function InlineTwoQuestions() {
       height={720}
     />
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pinned files                                                               */
+/* -------------------------------------------------------------------------- */
+
+const emailPins: PinChip[] = [
+  { path: "/Users/octocat/projects/drafts/email-2026-03-12-acme-update.md", hostId: "host_demo" },
+  { path: "/Users/octocat/projects/drafts/email-2026-03-12-acme-update-media/whats-new.png", hostId: "host_demo" },
+];
+
+const pinnedTurns: Turn[] = [
+  { kind: "user", text: "Draft this month's customer update for Acme, with a screenshot of what's new." },
+  { kind: "work", text: "Ran 6 commands, viewed 2 images, edited 1 file" },
+  {
+    kind: "assistant",
+    text: "The draft and its screenshot are pinned above the composer. I shortened the intro and moved the pricing note to the end. Two choices are below them.",
+  },
+];
+
+const emailView: View = parseView(
+  JSON.stringify({
+    title: "Customer update email",
+    sections: [
+      {
+        items: [
+          {
+            id: "subject",
+            title: "Subject line: pick one of three",
+            summary: "Three subject lines, shortest first.",
+            actions: [{ label: "Use the first", type: "message", text: "Use the first subject line" }],
+          },
+          {
+            id: "image",
+            title: "Replace the What's new screenshot with the dark theme?",
+            summary: "The dark theme matches last month's email.",
+            actions: [{ label: "Replace it", type: "message", text: "Replace the screenshot with the dark theme" }],
+          },
+        ],
+      },
+    ],
+  }),
+);
+
+/** Files the thread pinned: one line of chips at the top of the card, each opening in bb's file preview, with an × to unpin it. */
+export function PinnedFiles() {
+  return <ThreadStage turns={pinnedTurns} view={stored(emailView)} pins={emailPins} chatOnly={false} />;
+}
+
+/** Pins with no view published: the card holds only the chips. */
+export function PinnedFilesOnly() {
+  return <ThreadStage turns={pinnedTurns} view={stored(emailView)} pins={emailPins} chatOnly />;
 }

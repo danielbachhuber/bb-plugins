@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   definePluginApp,
+  experimental_FileLink as FileLink,
   useBbNavigate,
   useComposerView,
   useRealtime,
@@ -26,6 +27,7 @@ import { threadElsewhere, type Item } from "./view/schema.js";
 import type { StoredView } from "./view/store.js";
 import { firstOpenItem, nextOpenItem, ViewPanel, type LinkedThread } from "./view/view-panel.js";
 import { ListPanel } from "./view/list-panel.js";
+import { PinChips, type PinChip } from "./view/pin-chips.js";
 import { StartThreadDialog, announceStartedThread, type StartThreadSeed } from "@danielbachhuber/bb-plugin-component-library/start-thread";
 import * as dialogParts from "@/components/ui/dialog";
 import { viewFor } from "./view/store.js";
@@ -326,8 +328,20 @@ function Banner() {
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
 
+  // Files the thread pinned, shown as chips at the top of the card.
+  const [pins, setPins] = useState<PinChip[]>([]);
+  const unpin = useCallback(
+    (pin: PinChip) => {
+      if (threadId === null) return;
+      setPins((current) => current.filter((candidate) => candidate.path !== pin.path));
+      rpc.call("pin_remove", { threadId, path: pin.path }).catch(fail);
+    },
+    [rpc, threadId, fail],
+  );
+
   const refetch = useCallback(() => {
     if (threadId === null) return;
+    rpc.call("composer_pins", { threadId }).then(({ pins: pinned }) => setPins(pinned), () => undefined);
     rpc.call("composer_views", { threadId }).then(({ views: shown, refreshAt }) => {
       setViews(shown);
       setRefreshAt(refreshAt);
@@ -358,13 +372,26 @@ function Banner() {
   }, []);
 
   // Rendering nothing lets the host's card hide itself.
-  if (threadId === null || views.length === 0) return null;
-  const focusedView = views.some((stored) => stored.id === focus?.viewId) ? focus!.viewId : views[0]!.id;
+  if (threadId === null || (views.length === 0 && pins.length === 0)) return null;
+  const focusedView = views.some((stored) => stored.id === focus?.viewId) ? focus!.viewId : (views[0]?.id ?? null);
 
   return (
     // Capped so a stack of views never pushes the transcript off screen; past
     // the cap the stack scrolls.
     <div className="max-h-[45vh] divide-y divide-border overflow-y-auto">
+      <PinChips
+        pins={pins}
+        onUnpin={unpin}
+        link={(pin, children, className) =>
+          pin.hostId === null ? (
+            <span className={className}>{children}</span>
+          ) : (
+            <FileLink target={{ kind: "host", hostId: pin.hostId, path: pin.path }} className={className}>
+              {children}
+            </FileLink>
+          )
+        }
+      />
       {views.map((stored) => {
         const stamp = publishStamp(stored.id, stored.publishedAt);
         const openItems = decisionItems(stored)

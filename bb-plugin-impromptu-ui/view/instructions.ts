@@ -37,4 +37,7 @@ export const THREAD_INSTRUCTIONS = [
   "When a button sends you work, do it, then publish the view again under the",
   "same key to show the result. Keep every item in the file, including the",
   "ones already handled: an item you drop vanishes instead of reading as done.",
+  "",
+  "Pin a file you keep editing across turns, or one the user asks for, with",
+  "`bb impromptu-ui pin <path>`.",
 ].join("\n");

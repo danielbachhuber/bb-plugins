@@ -20,6 +20,7 @@ import { viewJsonSchema } from "./view/describe.js";
 import { INLINE_REPLY_LABEL, inlineReplyMessage } from "./view/inline.js";
 import { runCommand } from "./view/run-command.js";
 import { THREAD_INSTRUCTIONS } from "./view/instructions.js";
+import { PIN_MIGRATIONS, createPinStore, pinPath } from "./view/pins.js";
 import { fetchArgsFor, threadEnvironment } from "./view/thread-environment.js";
 import { itemThreadPrompt } from "./view/thread-prompt.js";
 import { MAX_IMAGE_BYTES, feedbackMessage, hasFeedback, imageMime, type Feedback } from "./view/review.js";
@@ -73,8 +74,10 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.contributeInstructions(() => (threadInstructions ? THREAD_INSTRUCTIONS : null));
 
   const db = bb.storage.database();
-  bb.storage.migrate(db, MIGRATIONS);
+  // Pins come after the views' migrations, so a new view migration goes before them in this list.
+  bb.storage.migrate(db, [...MIGRATIONS, ...PIN_MIGRATIONS]);
   const store = createStore(db as never);
+  const pins = createPinStore(db as never);
   const now = () => new Date().toISOString();
 
   // Once a day, and once at start: one threads.get for each thread that
@@ -83,13 +86,20 @@ export default async function plugin(bb: BbPluginApi) {
     const days = (await settings.get()).keepArchivedDays;
     if (!(days > 0)) return;
     const views = store.viewThreads();
+    const pinThreads = pins.threads();
     const states = new Map<string, ThreadState>();
-    for (const threadId of new Set(views.flatMap((view) => view.threads))) {
+    for (const threadId of new Set([...views.flatMap((view) => view.threads), ...pinThreads])) {
       try {
         states.set(threadId, { archivedAt: (await bb.sdk.threads.get({ threadId })).archivedAt });
       } catch (error) {
         states.set(threadId, isNotFound(error) ? "gone" : "unknown");
       }
+    }
+    // A thread's pins go when its views would: deleted, or archived this long.
+    const pinsExpired = expiredViews(pinThreads.map((threadId, id) => ({ id, threads: [threadId] })), states, Date.now(), days * DAY_MS);
+    if (pinsExpired.length > 0) {
+      pins.forget(pinsExpired.map((id) => pinThreads[id]!));
+      bb.log.info(`deleted the pins of ${pinsExpired.length} threads`);
     }
     const expired = expiredViews(views, states, Date.now(), days * DAY_MS);
     if (expired.length === 0) return;
@@ -191,6 +201,23 @@ export default async function plugin(bb: BbPluginApi) {
   function changed(stored: StoredView) {
     for (const threadId of [stored.threadId, ...itemThreads(stored.view)]) {
       bb.realtime.publish(CHANGED, { threadId, viewId: stored.id });
+    }
+  }
+
+  /** The banner refetches on this, as it does when a view changes. */
+  function pinsChanged(threadId: string) {
+    bb.realtime.publish(CHANGED, { threadId, viewId: null });
+  }
+
+  /** The host the thread's files are on, which bb's file preview needs to open one. */
+  async function threadHost(threadId: string): Promise<string | null> {
+    try {
+      const thread = await bb.sdk.threads.get({ threadId });
+      const environmentId = (thread as { environmentId?: string | null }).environmentId ?? null;
+      if (environmentId === null) return null;
+      return (await bb.sdk.environments.get({ environmentId }))?.hostId ?? null;
+    } catch {
+      return null;
     }
   }
 
@@ -486,6 +513,12 @@ export default async function plugin(bb: BbPluginApi) {
       return { threadId: thread.id };
     },
     review_submit: ({ viewId, itemId, pick, notes, overall }) => submitReview(viewId, itemId, { pick, notes, overall }),
+    composer_pins: ({ threadId }) => ({ pins: pins.list(threadId) }),
+    pin_remove: ({ threadId, path }) => {
+      const removed = pins.remove(threadId, path, "user", now());
+      if (removed) pinsChanged(threadId);
+      return { removed };
+    },
     image_get: ({ viewId, itemId, index }) => {
       const image = store.image(viewId, itemId, index);
       return { dataUrl: image === null ? null : `data:${image.mime};base64,${Buffer.from(image.data).toString("base64")}` };
@@ -499,6 +532,9 @@ export default async function plugin(bb: BbPluginApi) {
     "  bb impromptu-ui hide [--key <name>]",
     "  bb impromptu-ui clear-resolved [--key <name>]",
     "  bb impromptu-ui list",
+    "  bb impromptu-ui pin <path> ... [--again]",
+    "  bb impromptu-ui unpin <path> ... | --all",
+    "  bb impromptu-ui pins",
     "  bb impromptu-ui schema",
     "",
     "Run these from the thread the view belongs to. `publish` shows the view above",
@@ -512,6 +548,11 @@ export default async function plugin(bb: BbPluginApi) {
     "acted on (done or dismissed) out of this thread's views, and hides a view",
     "once nothing in it is open. `schema` prints the JSON Schema of the view file,",
     "everything a view can hold; the impromptu-ui skill shows how to use it.",
+    "",
+    "`pin` puts files at the top of the composer card, where a click opens them",
+    "in bb's file preview, until `unpin` or the user's × takes them off. Pin the",
+    "files the thread keeps working on. A file the user unpinned stays off unless",
+    "`--again` is given, for when they ask for it back. `pins` lists them.",
   ].join("\n");
 
   function flag(args: string[], name: string): string | undefined {
@@ -549,6 +590,17 @@ export default async function plugin(bb: BbPluginApi) {
         usage: "bb impromptu-ui clear-resolved [--key <name>]",
       },
       { name: "list", summary: "List this thread's views", usage: "bb impromptu-ui list" },
+      {
+        name: "pin",
+        summary: "Pin files to the top of this thread's composer card",
+        usage: "bb impromptu-ui pin <path> ... [--again]",
+      },
+      {
+        name: "unpin",
+        summary: "Take pinned files off this thread's composer card",
+        usage: "bb impromptu-ui unpin <path> ... | --all",
+      },
+      { name: "pins", summary: "List the files pinned above this thread's composer", usage: "bb impromptu-ui pins" },
       {
         name: "schema",
         summary: "Print the JSON Schema of the view file: everything a view can hold",
@@ -758,6 +810,44 @@ export default async function plugin(bb: BbPluginApi) {
               ...(pruned ? ["", "Publishing a view again with the cleared cards in its file brings them back, with what the user did to them."] : []),
             ].join("\n"),
           };
+        }
+        case "pin": {
+          const paths = args.filter((arg) => arg !== "--again");
+          if (paths.length === 0) return { exitCode: 1, stderr: usage };
+          const hostId = await threadHost(threadId);
+          const lines: string[] = [];
+          let failed = false;
+          for (const arg of paths) {
+            const path = pinPath(arg, ctx.cwd);
+            try {
+              if (!(await stat(path)).isFile()) throw new Error();
+            } catch {
+              lines.push(`No file at ${path}.`);
+              failed = true;
+              continue;
+            }
+            const result = pins.add(threadId, path, hostId, now(), args.includes("--again"));
+            lines.push(
+              result === "pinned"
+                ? `Pinned ${path}.`
+                : result === "already"
+                  ? `${path} is already pinned.`
+                  : `Not pinned: the user unpinned ${path}. Pin it with --again only if they ask for it back.`,
+            );
+          }
+          pinsChanged(threadId);
+          return failed ? { exitCode: 1, stdout: lines.join("\n") } : { exitCode: 0, stdout: lines.join("\n") };
+        }
+        case "unpin": {
+          const targets = args.includes("--all") ? pins.list(threadId).map((pin) => pin.path) : args.map((arg) => pinPath(arg, ctx.cwd));
+          if (targets.length === 0) return args.includes("--all") ? { exitCode: 0, stdout: "Nothing is pinned." } : { exitCode: 1, stderr: usage };
+          const lines = targets.map((path) => (pins.remove(threadId, path, "agent", now()) ? `Unpinned ${path}.` : `${path} was not pinned.`));
+          pinsChanged(threadId);
+          return { exitCode: 0, stdout: lines.join("\n") };
+        }
+        case "pins": {
+          const pinned = pins.list(threadId);
+          return { exitCode: 0, stdout: pinned.length === 0 ? "Nothing is pinned." : pinned.map((pin) => pin.path).join("\n") };
         }
         case "list": {
           const views = [...store.forThread(threadId), ...store.linkedTo(threadId)];
