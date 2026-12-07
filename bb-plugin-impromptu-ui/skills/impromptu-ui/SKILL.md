@@ -350,7 +350,7 @@ For work that has to fit, such as sections of a two-page document or a word-limi
 
 ## A list in the side panel
 
-When each item is a quick yes or no that needs no reading, such as suggestions to add to a list, give the view `"layout": "list"`. The whole view then shows in the side panel as one list. Above the composer, under the view's header, a single row previews it (the names still to decide, then what is on the list) with a Review button that opens the panel:
+When each item is a quick yes or no that needs no reading, such as suggestions to add to a list, give the view `"layout": "list"`. The whole view then shows in the side panel as one list, one line per item. Review findings, drafted comments, and anything with a paragraph to read need `"cards"`: `publish` turns a list into cards, with a warning, when an item's summary runs past one line or its draft past one short line. Above the composer, under the view's header, a single row previews it (the names still to decide, then what is on the list) with a Review button that opens the panel:
 
 ```json
 {

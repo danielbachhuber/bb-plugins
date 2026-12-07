@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { allHandled, decisionItems, firstLine, listPreview, orderItems, progressLabel, publishedAgo } from "./banner.js";
 import { grantSectionThreadsView, staplesView, triageView } from "./fixtures.js";
 import { runCommand, tail } from "./run-command.js";
-import { dismissLabelOf, fillDraft, fillNote, isQuiet, itemThreads, messageTargets, threadElsewhere, needsConfirm, parseView, shellQuote, usesDraft, usesNote } from "./schema.js";
+import { dismissLabelOf, fillDraft, fillNote, isQuiet, itemThreads, messageTargets, threadElsewhere, needsConfirm, parseView, readView, shellQuote, usesDraft, usesNote } from "./schema.js";
 import { MIGRATIONS, applyStatus, completedUnanswered, createStore, describeItems, revisedAfterNote, stateAfterAction, viewFor, type StoredView } from "./store.js";
 import { feedbackLabel, feedbackMessage, hasFeedback, imageMime, isBeforeAfter } from "./review.js";
 import { filmstripLabels, shortLabel } from "./review-panel.js";
@@ -226,6 +226,18 @@ describe("list layout", () => {
     expect(() => parseView(one({ variations }))).toThrow(/sections\.0\.items\.0\.variations: a visual review needs the "cards" layout/);
     expect(() => parseView(one({ actions: [0, 1, 2, 3].map((i) => ({ ...add, label: `Add ${i}` })) }))).toThrow(/at most 3 buttons/);
     expect(() => parseView(one({ actions: [add, { ...add, label: "B" }, { ...add, label: "C" }] }))).not.toThrow();
+  });
+
+  it("publishes a list whose items hold more than a line as cards, with a warning", () => {
+    const one = (item: Record<string, unknown>) => JSON.stringify({ title: "T", layout: "list", sections: [{ items: [{ id: "a", title: "A", ...item }] }] });
+    const comment = { draft: "Nothing tests that a name held only by a deleted user is free.\n\nA test here would catch it.", actions: [{ type: "message", label: "Attach", text: "Attach {draft}" }] };
+    const long = readView(one(comment));
+    expect(long.view.layout).toBe("cards");
+    expect(long.warnings[0]).toMatch(/Published as "cards", not "list", because sections\.0\.items\.0\.draft is more than one short line/);
+    expect(readView(one({ summary: "x".repeat(200) })).view.layout).toBe("cards");
+    expect(readView(one({ summary: "Line one\n\nLine two" })).view.layout).toBe("cards");
+    // A short task to add, and a one-line summary, still fit a row.
+    expect(readView(one({ summary: "Last bought Mar 5", draft: "Oat milk", actions: [add] }))).toMatchObject({ view: { layout: "list" }, warnings: [] });
   });
 
   it("makes an item with no buttons a plain row, left out of the count and of where the panel opens", () => {

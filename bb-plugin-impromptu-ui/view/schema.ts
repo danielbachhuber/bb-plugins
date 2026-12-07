@@ -506,7 +506,7 @@ export const viewShapeSchema = z
       .enum(LAYOUTS)
       .default("cards")
       .describe(
-        `cards: rows above the composer, each opening as a card in the side panel; holds everything. list: the whole view in the side panel as one list, with at most ${LIST_ACTIONS} buttons on each row, for many small decisions. inline: ${INLINE_QUESTIONS} questions at most, answered right above the composer with ${INLINE_ANSWERS.min} to ${INLINE_ANSWERS.max} buttons each, and nothing that needs the side panel; publish turns an inline view that holds more into cards, with a warning.`,
+        `cards: rows above the composer, each opening as a card in the side panel; holds everything. list: the whole view in the side panel as one list, one line per item, with at most ${LIST_ACTIONS} buttons on each row, for quick yes-or-no items that need no reading, such as tasks to add; a finding, a drafted comment, or anything with a paragraph to read needs cards, and publish turns a list whose items hold more than a line into cards, with a warning. inline: ${INLINE_QUESTIONS} questions at most, answered right above the composer with ${INLINE_ANSWERS.min} to ${INLINE_ANSWERS.max} buttons each, and nothing that needs the side panel; publish turns an inline view that holds more into cards, with a warning.`,
       ),
     numbered: z
       .boolean()
@@ -756,6 +756,25 @@ function checkInline(view: { sections: Array<{ items: Item[] }> }, ctx: z.Refine
   );
 }
 
+/** A list row shows one line of summary and a one-line draft field; anything longer belongs on a card. */
+export const LIST_LINE = { summary: 160, draft: 80 } as const;
+
+/** Why each item in a "list" view is too big for its row, empty when every item fits. */
+function listOverflow(view: View): string[] {
+  if (view.layout !== "list") return [];
+  const reasons: string[] = [];
+  view.sections.forEach((section, s) =>
+    section.items.forEach((item, i) => {
+      const path = `sections.${s}.items.${i}`;
+      const summary = item.summary.trim();
+      if (summary.includes("\n") || summary.length > LIST_LINE.summary) reasons.push(`${path}.summary is more than one line`);
+      const draft = item.draft.trim();
+      if (draft.includes("\n") || draft.length > LIST_LINE.draft) reasons.push(`${path}.draft is more than one short line`);
+    }),
+  );
+  return reasons;
+}
+
 function isInlineOnly(issue: z.core.$ZodIssue): boolean {
   return issue.code === "custom" && (issue.params as { inlineOnly?: boolean } | undefined)?.inlineOnly === true;
 }
@@ -876,7 +895,8 @@ export function parseView(raw: string): View {
 /**
  * Parses a view file. An "inline" view holding something only cards can show,
  * such as a status, a draft, a command, or one answer, is published as "cards"
- * instead of refused, and `warnings` names each field that moved it.
+ * instead of refused, and so is a "list" view with an item longer than its
+ * one-line row. `warnings` names each field that moved it.
  */
 export function readView(raw: string): { view: View; warnings: string[] } {
   let json: unknown;
@@ -888,7 +908,17 @@ export function readView(raw: string): { view: View; warnings: string[] } {
   const warnings: string[] = [];
   json = dropUnsentNotes(json, warnings);
   const parsed = viewSchema.safeParse(json);
-  if (parsed.success) return { view: addRevise(parsed.data, warnings), warnings };
+  if (parsed.success) {
+    const overflow = listOverflow(parsed.data);
+    if (overflow.length > 0) {
+      const cards = viewSchema.safeParse({ ...(json as object), layout: "cards" });
+      if (cards.success) {
+        warnings.push(`Published as "cards", not "list", because ${overflow.slice(0, 8).join("; ")}. A list is for quick yes-or-no items that need no reading.`);
+        return { view: addRevise(cards.data, warnings), warnings };
+      }
+    }
+    return { view: addRevise(parsed.data, warnings), warnings };
+  }
   if (parsed.error.issues.every(isInlineOnly)) {
     const cards = viewSchema.safeParse({ ...(json as object), layout: "cards" });
     if (cards.success) {
