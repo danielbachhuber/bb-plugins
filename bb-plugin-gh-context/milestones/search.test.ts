@@ -12,11 +12,11 @@ describe("searchWords", () => {
 describe("milestoneMatches", () => {
   const milestone = { title: "Sprocket API v2" };
   it("matches everything when nothing is typed", () => {
-    expect(milestoneMatches(milestone, "acme/gadgets", [])).toBe(true);
+    expect(milestoneMatches(milestone, [])).toBe(true);
   });
-  it("needs every word, from the title or the repository", () => {
-    expect(milestoneMatches(milestone, "acme/gadgets", searchWords("gadgets api"))).toBe(true);
-    expect(milestoneMatches(milestone, "acme/gadgets", searchWords("widgets api"))).toBe(false);
+  it("needs every word of the query in the title", () => {
+    expect(milestoneMatches(milestone, searchWords("api sprocket"))).toBe(true);
+    expect(milestoneMatches(milestone, searchWords("widget api"))).toBe(false);
   });
 });
 

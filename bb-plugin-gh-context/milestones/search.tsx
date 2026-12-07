@@ -12,9 +12,9 @@ function holdsEvery(haystack: string, words: readonly string[]): boolean {
   return words.every((word) => text.includes(word));
 }
 
-/** A milestone matches on its title or its repository's name. */
-export function milestoneMatches(milestone: { title: string }, repo: string, words: readonly string[]): boolean {
-  return words.length === 0 || holdsEvery(`${repo} ${milestone.title}`, words);
+/** A milestone matches on its title. */
+export function milestoneMatches(milestone: { title: string }, words: readonly string[]): boolean {
+  return words.length === 0 || holdsEvery(milestone.title, words);
 }
 
 /** An issue matches on its title, its number (with or without `#`), or an assignee's login. */

@@ -36,10 +36,7 @@ banner: the reviewer's avatar, the file and line, and the comment's first
 sentence or two, linking to it on GitHub. Past two, **and N more** opens the
 comments drawer. An approved, green pull request with an unanswered comment
 waits in Need you, reading "Approved · answer 1 comment before merging",
-until you reply or resolve the thread. **Mark answered** moves it on without
-a reply. That mark is kept against the last comment on each unanswered
-thread, so a new comment brings the row back, and the sweep deletes the mark
-then, or once the pull request is no longer open. **Undo** takes it back.
+until you reply or resolve the thread.
 A stacked pull request stays in Waiting until every open one below it is
 ready to merge, since GitHub merges a stack from the bottom. Its row names
 the ones it is waiting on.
@@ -77,8 +74,9 @@ closing pull request moves it to In Review.
 
 The **Milestones** page shows every open milestone in the repositories checked
 out here, how far along each is, and where each of its issues stands. A
-search box on the list narrows it by milestone title or repository, and one on
-a milestone's page narrows its issues by title, number, or assignee. The
+search box beside each repository's name narrows its milestones by title, and
+one beside a milestone's open issues narrows them by title, number, or
+assignee. The
 **Dashboard** charts how people contribute to one repository over a period
 you pick, from a local mirror of its pull requests, reviews, issues, and
 releases, with a page for each person and team.
@@ -128,8 +126,7 @@ GraphQL call per hundred pull requests, at about two points each. The Milestones
 GraphQL call per repository every 30 minutes, including the Dashboard's, and
 the Dashboard's mirror syncs when the page opens and is over 30 minutes old.
 
-Notes, holds, and seen comment counts stay until you clear them, a **Mark
-answered** until a new comment or the pull request closes, and a
+Notes, holds, and seen comment counts stay until you clear them, and a
 thread's links go when it is archived. A pull request or issue on no page's list
 is deleted a day after it was last fetched. The Dashboard's first sync backfills
 two years, and after each sync it deletes the closed pull requests and issues

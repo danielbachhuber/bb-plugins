@@ -1,4 +1,4 @@
-import { MilestoneList } from "./milestones/list-view";
+import { MilestoneList, type Queries } from "./milestones/list-view";
 import { MilestonePage } from "./milestones/milestone-page";
 import { useState, type ReactNode } from "react";
 import type { ThreadStatus } from "@danielbachhuber/bb-plugin-component-library/thread-status";
@@ -26,10 +26,10 @@ function Threads({ children }: { children: ReactNode }) {
 /** Every open milestone in each repository checked out here, due soonest first, with the repositories that have none named at the end. */
 export const Milestones = () => <MilestoneList listing={listingFor(NOW)} onOpenMilestone={() => {}} now={NOW} />;
 
-/** The search box narrows every repository's table to the milestones whose title or repository holds each word typed, and counts how many of each repository's milestones still show. */
+/** The search box beside each repository's name narrows its table to the milestones whose title holds each word typed, and counts how many still show. */
 export const MilestonesSearched = () => {
-  const [query, setQuery] = useState("sprocket");
-  return <MilestoneList listing={listingFor(NOW)} onOpenMilestone={() => {}} now={NOW} query={query} onQueryChange={setQuery} />;
+  const [queries, setQueries] = useState<Queries>({ "acme/widgets": "sprocket" });
+  return <MilestoneList listing={listingFor(NOW)} onOpenMilestone={() => {}} now={NOW} queries={queries} onQueriesChange={setQueries} />;
 };
 
 /** Before the first sync has finished. */

@@ -16,7 +16,7 @@ import { useThreadStatus } from "@danielbachhuber/bb-plugin-component-library/th
 
 import type { rpcContract } from "./contract.js";
 import type { Listing, MilestonePageData } from "./contract.js";
-import { MilestoneList } from "./list-view.js";
+import { MilestoneList, type Queries } from "./list-view.js";
 import { MilestonePage } from "./milestone-page.js";
 import { rememberedScreen, rememberScreen } from "./remember.js";
 
@@ -146,7 +146,7 @@ function Panel({ subPath }: PluginNavPanelProps) {
   const navigate = useBbNavigate();
   const { listing } = useListing();
   // Held here so the list's search survives opening a milestone and coming back.
-  const [listQuery, setListQuery] = useState("");
+  const [listQueries, setListQueries] = useState<Queries>({});
   // bb keeps the panel mounted while its sub-path changes and remounts it when
   // it is opened from elsewhere, which always arrives at the list. So the
   // remembered milestone is restored on mount only, and Back still lands on
@@ -181,8 +181,8 @@ function Panel({ subPath }: PluginNavPanelProps) {
   return (
     <MilestoneList
       listing={listing}
-      query={listQuery}
-      onQueryChange={setListQuery}
+      queries={listQueries}
+      onQueriesChange={setListQueries}
       onOpenMilestone={(repo, number) => navigate.toPluginPanel(PANEL_PATH, { subPath: `${repo}/${number}` })}
     />
   );

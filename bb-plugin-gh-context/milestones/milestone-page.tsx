@@ -121,7 +121,7 @@ export function MilestonePage({
             </div>
 
             <div className="mt-6">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <h3 className="text-sm font-medium">Open issues, by where they stand</h3>
                 <SearchField label="Search issues" query={query} onChange={onQuery} />
               </div>
