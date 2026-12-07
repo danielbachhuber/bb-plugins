@@ -44,9 +44,6 @@ export interface ListedPr {
   inlineComments?: number;
   /** The unanswered threads, each as a short excerpt. */
   unansweredComments?: UnansweredComment[];
-  answerKey?: string;
-  /** Unanswered threads marked answered without a reply. */
-  markedAnswered?: number;
   stack?: StackPosition | null;
   notedBy: string[];
   canSpawn: boolean;

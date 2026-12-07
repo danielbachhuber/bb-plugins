@@ -268,46 +268,17 @@ function FactIcons({ row, item, showRepo, avatarFor }: BodyProps) {
 /** How many unanswered comments the row shows before "and N more". */
 const COMMENTS_SHOWN = 2;
 
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 /** Whether UnansweredComments draws anything for the row. */
 function hasCommentLines(row: Row): boolean {
-  return (row.unansweredComments?.length ?? 0) > 0 || ((row.markedAnswered ?? 0) > 0 && unansweredThreads(row) === 0);
+  return (row.unansweredComments?.length ?? 0) > 0;
 }
 
 /**
  * Each unanswered inline comment, one line apiece inside the banner: who left
  * it, where, its first sentence or two, linking to it on GitHub. Past two, a
- * last line opens the comments drawer. A row whose comments were marked
- * answered says so instead, with Undo. Nothing for a row with neither.
+ * last line opens the comments drawer. Nothing for a row with none.
  */
-export function UnansweredComments({
-  row,
-  onMore,
-  onMarkAnswered,
-}: {
-  row: Row;
-  onMore?: () => void;
-  onMarkAnswered: (row: Row, answered: boolean) => void;
-}) {
-  const marked = row.markedAnswered ?? 0;
-  if (marked > 0 && unansweredThreads(row) === 0) {
-    return (
-      <p data-part="marked-answered" className="text-xs text-muted-foreground">
-        {plural(marked, "comment")} marked answered ·{" "}
-        <button
-          type="button"
-          className="font-medium underline-offset-2 hover:underline"
-          title="Count these comments as unanswered again"
-          onClick={() => onMarkAnswered(row, false)}
-        >
-          Undo
-        </button>
-      </p>
-    );
-  }
+export function UnansweredComments({ row, onMore }: { row: Row; onMore?: () => void }) {
   const comments = row.unansweredComments ?? [];
   if (comments.length === 0) return null;
   const shown = comments.slice(0, COMMENTS_SHOWN);
@@ -356,21 +327,17 @@ export function UnansweredComments({
 function RowBody({
   line,
   onDismissChecks,
-  onMarkAnswered,
   controls,
   ...props
 }: BodyProps & {
   line: boolean;
   onDismissChecks: (row: Row, dismissed: boolean) => void;
-  onMarkAnswered: (row: Row, answered: boolean) => void;
   controls: BodyControls;
 }) {
   const icons = <FactIcons {...props} />;
   if (line) return icons;
   const banner = bannerFor(props.row);
-  const comments = (
-    <UnansweredComments row={props.row} onMore={controls.openComments} onMarkAnswered={onMarkAnswered} />
-  );
+  const comments = <UnansweredComments row={props.row} onMore={controls.openComments} />;
   return (
     <>
       {banner ? (
@@ -646,8 +613,6 @@ export interface PrListViewProps {
   onNoteSave: (row: Row, body: string) => Promise<boolean>;
   /** Dismisses the row's failing checks, or with `false` flags them again. */
   onDismissChecks: (row: Row, dismissed: boolean) => void;
-  /** Counts the row's unanswered comments as answered, or with `false` takes that back. */
-  onMarkAnswered: (row: Row, answered: boolean) => void;
   /** The title was clicked, and the pull request is about to open. */
   onOpenLink: (row: Row) => void;
   /**
@@ -726,7 +691,6 @@ export function PrListView({
   onArchive,
   onNoteSave,
   onDismissChecks,
-  onMarkAnswered,
   onOpenLink,
   loadFeedback,
   avatarFor,
@@ -864,7 +828,6 @@ export function PrListView({
                     showRepo={showRepo}
                     avatarFor={avatarFor}
                     onDismissChecks={onDismissChecks}
-                    onMarkAnswered={onMarkAnswered}
                     controls={controls}
                   />
                 ) : null;
@@ -928,17 +891,6 @@ export function PrListView({
                       <button type="button" className={LINE_ACTION} onClick={() => onArchive(row)}>
                         <Icon name="Archive" className="size-3" />
                         Archive thread
-                      </button>
-                    ) : null}
-                    {unansweredThreads(row) > 0 && (row.unansweredComments?.length ?? 0) > 0 ? (
-                      <button
-                        type="button"
-                        className={LINE_ACTION}
-                        title="Count the unanswered comments as answered until someone comments again"
-                        onClick={() => onMarkAnswered(row, true)}
-                      >
-                        <Icon name="Check" className="size-3" />
-                        Mark answered
                       </button>
                     ) : null}
                     <EarlierThreads row={row} onOpen={onOpen} />

@@ -150,7 +150,6 @@ describe("panel", () => {
         unresolvedThreads: count,
         unansweredBy: ["hubber"],
         unansweredComments: Array.from({ length: count }, (_, i) => comment(i + 1)),
-        answerKey: "c1",
         ...extra,
       });
 
@@ -175,27 +174,6 @@ describe("panel", () => {
       await waitFor(() => expect(listFeedback).toHaveBeenCalled());
     });
 
-    it("marks them answered from the row, and undoes it", async () => {
-      const markAnswered = vi.fn(() => ({ ok: true }));
-      const slot = render(listing({ rows: [approved(1)] }), { "pullRequests.markAnswered": markAnswered });
-      const row = await rowFor(slot, /Add the widget endpoint/);
-      fireEvent.click(within(row).getByRole("button", { name: /Mark answered/ }));
-      await waitFor(() =>
-        expect(markAnswered).toHaveBeenCalledWith({ repo: "acme/widgets", number: 42, answered: true }),
-      );
-
-      mounted?.lifecycle.unmount();
-      const marked = render(listing({ rows: [approved(1, { repliedThreads: 1, unansweredComments: [], markedAnswered: 1 })] }), {
-        "pullRequests.markAnswered": markAnswered,
-      });
-      const markedRow = await rowFor(marked, /Add the widget endpoint/);
-      expect(within(markedRow).getByText(/1 comment marked answered/)).toBeInTheDocument();
-      expect(within(markedRow).queryByRole("button", { name: /Mark answered/ })).toBeNull();
-      fireEvent.click(within(markedRow).getByRole("button", { name: "Undo" }));
-      await waitFor(() =>
-        expect(markAnswered).toHaveBeenCalledWith({ repo: "acme/widgets", number: 42, answered: false }),
-      );
-    });
   });
 
   it("registers one list panel", () => {

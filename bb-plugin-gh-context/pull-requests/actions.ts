@@ -325,7 +325,7 @@ export function displaySection(
   if (group === "ready-to-merge") {
     // An approval does not answer the question a reviewer left beside it, and
     // the answer can still change the code. The row waits on you until you
-    // reply, resolve the thread, or mark it answered.
+    // reply or resolve the thread.
     if (unanswered > 0) return "needs-action";
     // One approval clears the technical bar, but a pull request people were
     // asked to look at and have not is not the same thing as one nobody is

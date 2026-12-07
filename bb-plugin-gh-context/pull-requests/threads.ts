@@ -27,12 +27,6 @@ export interface ThreadCounts {
    * `UNANSWERED_KEPT`; `unresolved - replied` is the full count.
    */
   unanswered: UnansweredComment[];
-  /**
-   * The id of the last comment on every unanswered thread, sorted and joined.
-   * A new comment on any of them, or a new thread, changes it, which is what
-   * clears a "Mark answered".
-   */
-  answerKey: string;
 }
 
 /** How many unanswered threads a row keeps the text of. The row shows two. */
@@ -78,7 +72,7 @@ query($ids: [ID!]!) {
           line
           originalLine
           first: comments(first: 1) { nodes { author { login avatarUrl } bodyText url } }
-          comments(last: 1) { totalCount nodes { id author { login avatarUrl } bodyText url } }
+          comments(last: 1) { totalCount nodes { author { login avatarUrl } bodyText url } }
         }
       }
     }
@@ -94,7 +88,6 @@ export function threadKey(repo: string, number: number): string {
 }
 
 interface RawComment {
-  id?: string;
   author?: { login?: string; avatarUrl?: string } | null;
   bodyText?: string;
   url?: string;
@@ -132,7 +125,6 @@ export function parseThreadCounts(raw: string): Map<string, ThreadCounts> {
     let inlineComments = 0;
     const waiting = new Map<string, number>();
     const unanswered: UnansweredComment[] = [];
-    const answerIds: string[] = [];
     for (const thread of node.reviewThreads?.nodes ?? []) {
       if (!thread) continue;
       inlineComments += thread.comments?.totalCount ?? 0;
@@ -144,7 +136,6 @@ export function parseThreadCounts(raw: string): Map<string, ThreadCounts> {
       if (viewer && last === viewer) replied += 1;
       else if (last) {
         waiting.set(last, (waiting.get(last) ?? 0) + 1);
-        if (lastComment?.id) answerIds.push(lastComment.id);
         // The comment that opened the thread says what it is about, unless
         // you opened it, when the reply waiting on you is the one to show.
         const first = thread.first?.nodes?.[0];
@@ -171,7 +162,6 @@ export function parseThreadCounts(raw: string): Map<string, ThreadCounts> {
       unansweredBy,
       inlineComments,
       unanswered,
-      answerKey: answerIds.sort().join(","),
     });
   }
 

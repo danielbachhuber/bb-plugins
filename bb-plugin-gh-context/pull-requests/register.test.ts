@@ -758,7 +758,7 @@ describe("notes, seen counts, and the stale setting", () => {
     expect(await listed()).toMatchObject({ flags: ["ci-failing"] });
   });
 
-  it("marks unanswered comments answered until a new comment arrives, and undoes it", async () => {
+  it("lists each unanswered comment on the row", async () => {
     const comment = {
       author: "hubber",
       avatarUrl: "https://avatars.example/hubber",
@@ -774,36 +774,12 @@ describe("notes, seen counts, and the stale setting", () => {
       unresolvedThreads: 1,
       unansweredBy: ["hubber"],
       unansweredComments: [comment],
-      answerKey: "c1",
     };
-    const { bb, harness } = await seededHost(approved);
+    const { harness } = await seededHost(approved);
     const listed = async () => (await harness.behavior.callRpc("pullRequests.listRows", null)).rows[0]!;
     expect(await listed()).toMatchObject({ unansweredComments: [comment] });
-
-    expect(
-      await harness.behavior.callRpc("pullRequests.markAnswered", { repo: "acme/widgets", number: 42, answered: true }),
-    ).toEqual({ ok: true });
-    expect(await listed()).toMatchObject({ repliedThreads: 1, unansweredComments: [], markedAnswered: 1 });
-
-    // A new comment changes the key, so the thread is unanswered again.
-    const store = createStore(bb.storage.database() as never);
-    seedAuthored(bb.storage.database(), "acme/widgets",
-      store.readRows().map((row) => ({ ...row, answerKey: "c2" })),
-    );
-    expect(await listed()).toMatchObject({ repliedThreads: 0, unansweredComments: [comment] });
-    expect((await listed()).markedAnswered).toBeUndefined();
-
-    await harness.behavior.callRpc("pullRequests.markAnswered", { repo: "acme/widgets", number: 42, answered: true });
-    await harness.behavior.callRpc("pullRequests.markAnswered", { repo: "acme/widgets", number: 42, answered: false });
-    expect((await listed()).markedAnswered).toBeUndefined();
   });
 
-  it("refuses to mark answered a row with nothing unanswered", async () => {
-    const { harness } = await seededHost();
-    expect(
-      await harness.behavior.callRpc("pullRequests.markAnswered", { repo: "acme/widgets", number: 42, answered: true }),
-    ).toEqual({ ok: false });
-  });
 
   it("refuses to dismiss checks on a row with none failing", async () => {
     const { harness } = await seededHost();

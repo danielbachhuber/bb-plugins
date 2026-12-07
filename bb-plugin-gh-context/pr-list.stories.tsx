@@ -584,7 +584,6 @@ function Frame({
             onArchive={noop}
             onNoteSave={async () => true}
             onDismissChecks={noop}
-            onMarkAnswered={noop}
             onOpenLink={noop}
             loadFeedback={async () => ({ entries: FEEDBACK, error: null })}
             avatarFor={avatarFor}
@@ -853,7 +852,6 @@ const withQuestions: Listing = {
       unansweredComments: [
         unanswered(1, "hubber", "src/digest/send.ts", 88, "What happens when a region has no widgets at all? Should we skip the email."),
       ],
-      answerKey: "c1",
       commentsCount: 1,
       updatedAt: now - 3 * HOUR,
     }),
@@ -870,20 +868,8 @@ const withQuestions: Listing = {
         unanswered(4, "octocat", "docs/caching.md", null, "Worth a line on how long entries live."),
         unanswered(5, "hubber", "src/gadgets/index.ts", 3, "Is this export still used?"),
       ],
-      answerKey: "c2,c3,c4,c5",
       commentsCount: 4,
       updatedAt: now - 5 * HOUR,
-    }),
-    row({
-      number: 531,
-      title: "Retry the widget export when the queue is full",
-      flags: ["merge-ready"],
-      approvedBy: ["hubber"],
-      unresolvedThreads: 1,
-      repliedThreads: 1,
-      markedAnswered: 1,
-      commentsCount: 1,
-      updatedAt: now - DAY,
     }),
   ],
 };
@@ -891,17 +877,16 @@ const withQuestions: Listing = {
 /**
  * Each unanswered inline comment gets a line inside the banner: who left it,
  * the file and line, and its first sentence or two, linking to it on GitHub.
- * An approved pull request with one waits in Need you until it is answered,
- * replied to, or marked answered. Past two comments, "and N more" opens the
- * comments drawer. A row marked answered moves to Ready to merge and says so,
- * with Undo.
+ * An approved pull request with one waits in Need you until you reply or
+ * resolve the thread. Past two comments, "and N more" opens the comments
+ * drawer.
  */
 export function UnansweredComments() {
   return (
     <StoryCard>
       <StoryRow
         label="Unanswered comments"
-        hint="An approved row held in Need you by one question, a conflicted row with four comments, and one marked answered in Ready to merge."
+        hint="An approved row held in Need you by one question, and a conflicted row with four comments."
       >
         <Frame listing={withQuestions} />
       </StoryRow>

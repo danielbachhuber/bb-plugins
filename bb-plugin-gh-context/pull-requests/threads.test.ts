@@ -28,7 +28,7 @@ describe("parseThreadCounts", () => {
         ]),
       ]),
     );
-    expect(counts.get(threadKey("acme/widgets", 42))).toEqual({ unresolved: 2, outdated: 1, replied: 0, unansweredBy: [], inlineComments: 0, unanswered: [], answerKey: "" });
+    expect(counts.get(threadKey("acme/widgets", 42))).toEqual({ unresolved: 2, outdated: 1, replied: 0, unansweredBy: [], inlineComments: 0, unanswered: [] });
   });
 
   it("counts the unresolved threads you answered last as replied", () => {
@@ -51,7 +51,6 @@ describe("parseThreadCounts", () => {
       unansweredBy: ["hubber", "hubot"],
       inlineComments: 0,
       unanswered: [],
-      answerKey: "",
     });
   });
 
@@ -59,7 +58,7 @@ describe("parseThreadCounts", () => {
     // The difference matters: absence means the query did not cover it, zero
     // means it genuinely has none.
     const counts = parseThreadCounts(response([node(42, [])]));
-    expect(counts.get(threadKey("acme/widgets", 42))).toEqual({ unresolved: 0, outdated: 0, replied: 0, unansweredBy: [], inlineComments: 0, unanswered: [], answerKey: "" });
+    expect(counts.get(threadKey("acme/widgets", 42))).toEqual({ unresolved: 0, outdated: 0, replied: 0, unansweredBy: [], inlineComments: 0, unanswered: [] });
   });
 
   it("counts every inline comment, resolved threads included", () => {
@@ -137,8 +136,6 @@ describe("parseThreadCounts", () => {
         url: "https://github.com/acme/widgets/pull/42#discussion_c3",
       },
     ]);
-    // The last comment on each unanswered thread, which a new comment changes.
-    expect(found.answerKey).toBe("c1,c3");
   });
 
   it("keys by repository as well as number", () => {

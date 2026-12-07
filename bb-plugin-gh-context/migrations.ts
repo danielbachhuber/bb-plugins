@@ -413,9 +413,8 @@ export const MIGRATIONS = [
   `CREATE INDEX IF NOT EXISTS issue_lists_item ON issue_lists (lower(repo), number)`,
   // The Issues page's rows are moved into the records at startup, as the
   // Dashboard's mirrored issues are, by adoptIssues.
-  // Unanswered review threads you marked answered without replying, as the
-  // last comment on each. A new comment no longer matches, and the sweep
-  // deletes the mark then, or once the pull request leaves the list.
+  // A table for a feature that was removed. Migrations run by position, so it
+  // stays here and the next statement drops it.
   `CREATE TABLE IF NOT EXISTS pull_request_answered (
      repo TEXT NOT NULL,
      number INTEGER NOT NULL,
@@ -423,4 +422,5 @@ export const MIGRATIONS = [
      answered_at INTEGER NOT NULL,
      PRIMARY KEY (repo, number)
    )`,
+  `DROP TABLE IF EXISTS pull_request_answered`,
 ];

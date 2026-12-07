@@ -92,10 +92,6 @@ export interface ClassifiedRow {
    * a row stored before the sweep read them.
    */
   unansweredComments?: UnansweredComment[];
-  /** The last comment on each unanswered thread, which a "Mark answered" is recorded against. */
-  answerKey?: string;
-  /** Unanswered threads you marked answered without replying, which count as answered. */
-  markedAnswered?: number;
   /**
    * Where it sits in its stack on GitHub, or null when it is in none. Absent on a row stored before the sweep read it.
    */
@@ -233,7 +229,6 @@ export interface AuthoredExtra {
   unansweredBy: string[];
   inlineComments?: number;
   unansweredComments?: UnansweredComment[];
-  answerKey?: string;
   /** Whether the row's repository runs checks at all; see repoRunsChecks. */
   repoHasChecks: boolean;
   reviewerOptional: boolean;

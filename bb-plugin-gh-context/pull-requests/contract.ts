@@ -143,9 +143,6 @@ const rowSchema = z.object({
       }),
     )
     .optional(),
-  answerKey: z.string().optional(),
-  /** Unanswered threads marked answered without a reply. */
-  markedAnswered: z.number().optional(),
   /**
    * Where it sits in its stack on GitHub, or null. A row stored before the
    * sweep read the whole stack reads as null until the next sweep.
@@ -287,15 +284,6 @@ export const rpcContract = defineRpcContract({
    */
   "pullRequests.dismissChecks": {
     input: z.object({ repo: z.string(), number: z.number(), dismissed: z.boolean() }).strict(),
-    output: z.object({ ok: z.boolean() }),
-  },
-  /**
-   * Counts the row's unanswered review threads as answered without a reply,
-   * until a new comment arrives, or takes that back. Fails when nothing is
-   * unanswered.
-   */
-  "pullRequests.markAnswered": {
-    input: z.object({ repo: z.string(), number: z.number(), answered: z.boolean() }).strict(),
     output: z.object({ ok: z.boolean() }),
   },
   "pullRequests.markSeen": {

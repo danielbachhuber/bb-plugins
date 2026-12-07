@@ -62,7 +62,6 @@ export function authoredSweep(repo: string, rows: Array<Partial<AuthoredRow> & {
         repliedThreads: row.repliedThreads ?? 0,
         unansweredBy: row.unansweredBy ?? [],
         ...(row.unansweredComments ? { unansweredComments: row.unansweredComments } : {}),
-        ...(row.answerKey !== undefined ? { answerKey: row.answerKey } : {}),
         repoHasChecks: true,
         reviewerOptional: true,
       } satisfies AuthoredExtra,
