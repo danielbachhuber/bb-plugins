@@ -133,6 +133,71 @@ function titles(slot: Slot): string[] {
 }
 
 describe("panel", () => {
+  describe("unanswered comments", () => {
+    const comment = (n: number) => ({
+      author: "hubber",
+      avatarUrl: "https://avatars.example/hubber",
+      path: `src/widgets/file-${n}.ts`,
+      line: 10 + n,
+      excerpt: `Question number ${n}?`,
+      url: `https://github.com/acme/widgets/pull/42#discussion_${n}`,
+    });
+    const approved = (count: number, extra: Record<string, unknown> = {}) =>
+      rowFixture({
+        flags: ["merge-ready"],
+        group: "ready-to-merge",
+        approvedBy: ["hubber"],
+        unresolvedThreads: count,
+        unansweredBy: ["hubber"],
+        unansweredComments: Array.from({ length: count }, (_, i) => comment(i + 1)),
+        answerKey: "c1",
+        ...extra,
+      });
+
+    it("shows each one under the banner, with its file and line, and asks for an answer", async () => {
+      const slot = render(listing({ rows: [approved(1)] }));
+      const row = await rowFor(slot, /Add the widget endpoint/);
+      expect(within(row).getByText("Approved")).toBeInTheDocument();
+      expect(within(row).getByText(/answer 1 comment before merging/)).toBeInTheDocument();
+      const link = within(row).getByRole("link", { name: /file-1\.ts:11/ });
+      expect(link).toHaveAttribute("href", "https://github.com/acme/widgets/pull/42#discussion_1");
+      expect(link).toHaveTextContent("Question number 1?");
+      const needYou = await slot.findByRole("region", { name: "need you" });
+      expect(within(needYou).getByRole("link", { name: /Add the widget endpoint/ })).toBeInTheDocument();
+    });
+
+    it("shows two, then opens the comments drawer from and N more", async () => {
+      const listFeedback = vi.fn(() => ({ entries: [], error: null }));
+      const slot = render(listing({ rows: [approved(4)] }), { "pullRequests.listFeedback": listFeedback });
+      const row = await rowFor(slot, /Add the widget endpoint/);
+      expect(within(row).getAllByRole("link", { name: /file-\d\.ts/ })).toHaveLength(2);
+      fireEvent.click(within(row).getByRole("button", { name: "and 2 more" }));
+      await waitFor(() => expect(listFeedback).toHaveBeenCalled());
+    });
+
+    it("marks them answered from the row, and undoes it", async () => {
+      const markAnswered = vi.fn(() => ({ ok: true }));
+      const slot = render(listing({ rows: [approved(1)] }), { "pullRequests.markAnswered": markAnswered });
+      const row = await rowFor(slot, /Add the widget endpoint/);
+      fireEvent.click(within(row).getByRole("button", { name: /Mark answered/ }));
+      await waitFor(() =>
+        expect(markAnswered).toHaveBeenCalledWith({ repo: "acme/widgets", number: 42, answered: true }),
+      );
+
+      mounted?.lifecycle.unmount();
+      const marked = render(listing({ rows: [approved(1, { repliedThreads: 1, unansweredComments: [], markedAnswered: 1 })] }), {
+        "pullRequests.markAnswered": markAnswered,
+      });
+      const markedRow = await rowFor(marked, /Add the widget endpoint/);
+      expect(within(markedRow).getByText(/1 comment marked answered/)).toBeInTheDocument();
+      expect(within(markedRow).queryByRole("button", { name: /Mark answered/ })).toBeNull();
+      fireEvent.click(within(markedRow).getByRole("button", { name: "Undo" }));
+      await waitFor(() =>
+        expect(markAnswered).toHaveBeenCalledWith({ repo: "acme/widgets", number: 42, answered: false }),
+      );
+    });
+  });
+
   it("registers one list panel", () => {
     expect(app.navPanels.map((panel) => panel.id)).toContain("pull-requests");
     expect(app.navPanels.find((panel) => panel.id === "pull-requests")!.path).toBe("pull-requests");

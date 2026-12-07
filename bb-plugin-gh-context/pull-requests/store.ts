@@ -56,6 +56,16 @@ export interface Store {
   dismissals(): Map<string, string>;
   /** Records a dismissal, or clears it when `fingerprint` is null. */
   setDismissal(repo: string, number: number, fingerprint: string | null, now: number): void;
+  /** Every "Mark answered", keyed `repo#number`, as the answer key it was recorded against. */
+  answered(): Map<string, string>;
+  /** Records a "Mark answered", or clears it when `answerKey` is null. */
+  setAnswered(repo: string, number: number, answerKey: string | null, now: number): void;
+  /**
+   * Deletes each "Mark answered" whose pull request is no longer listed, or
+   * whose threads have changed since, leaving the rows in `failedRepos` alone,
+   * since a failed fetch is not a closed pull request.
+   */
+  pruneAnswered(rows: readonly ClassifiedRow[], failedRepos: readonly string[]): void;
 }
 
 export function createStore(db: DatabaseLike): Store {
@@ -89,6 +99,14 @@ export function createStore(db: DatabaseLike): Store {
        dismissed_at = excluded.dismissed_at`,
   );
   const deleteDismissal = db.prepare(`DELETE FROM pull_request_dismissals WHERE repo = ? AND number = ?`);
+  const selectAnswered = db.prepare(`SELECT repo, number, answer_key FROM pull_request_answered`);
+  const upsertAnswered = db.prepare(
+    `INSERT INTO pull_request_answered (repo, number, answer_key, answered_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(repo, number) DO UPDATE SET
+       answer_key = excluded.answer_key,
+       answered_at = excluded.answered_at`,
+  );
+  const deleteAnswered = db.prepare(`DELETE FROM pull_request_answered WHERE repo = ? AND number = ?`);
   const writeSeen = db.transaction(((rows: readonly ClassifiedRow[], now: number) => {
     for (const row of rows) {
       const write = row.newestCommentIsMine ? upsertSeen : insertSeen;
@@ -117,6 +135,8 @@ export function createStore(db: DatabaseLike): Store {
         row.repliedThreads = extra.repliedThreads;
         row.unansweredBy = extra.unansweredBy;
         if (extra.inlineComments !== undefined) row.inlineComments = extra.inlineComments;
+        if (extra.unansweredComments !== undefined) row.unansweredComments = extra.unansweredComments;
+        if (extra.answerKey !== undefined) row.answerKey = extra.answerKey;
         row.stack = record.stack ?? null;
         // A field GitHub left out stays out, rather than reaching the RPC as undefined.
         for (const key of Object.keys(row) as Array<keyof ClassifiedRow>) if (row[key] === undefined) delete row[key];
@@ -206,6 +226,27 @@ export function createStore(db: DatabaseLike): Store {
     setDismissal(repo, number, fingerprint, now) {
       if (fingerprint === null) deleteDismissal.run(repo, number);
       else upsertDismissal.run(repo, number, fingerprint, now);
+    },
+
+    answered() {
+      const rows = selectAnswered.all() as Array<{ repo: string; number: number; answer_key: string }>;
+      return new Map(rows.map((row) => [`${row.repo}#${row.number}`, row.answer_key]));
+    },
+
+    setAnswered(repo, number, answerKey, now) {
+      if (answerKey === null) deleteAnswered.run(repo, number);
+      else upsertAnswered.run(repo, number, answerKey, now);
+    },
+
+    pruneAnswered(rows, failedRepos) {
+      const current = new Map(rows.map((row) => [`${row.repo}#${row.number}`, row.answerKey]));
+      const failed = new Set(failedRepos.map((repo) => repo.toLowerCase()));
+      const marks = selectAnswered.all() as Array<{ repo: string; number: number; answer_key: string }>;
+      for (const mark of marks) {
+        if (failed.has(mark.repo.toLowerCase())) continue;
+        const key = current.get(`${mark.repo}#${mark.number}`);
+        if (key !== mark.answer_key) deleteAnswered.run(mark.repo, mark.number);
+      }
     },
   };
 }

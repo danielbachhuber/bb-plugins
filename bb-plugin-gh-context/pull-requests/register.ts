@@ -38,6 +38,7 @@ import {
   type RepoFilter,
 } from "./spawn-target.js";
 import { applyDismissal, checksFingerprint } from "./dismiss.js";
+import { answerKeyOf, applyAnswered } from "./answered.js";
 import { createStore, type DatabaseLike } from "./store.js";
 import { parseStaleAfterDays } from "./tiers.js";
 import { conflictRows, conflictsPrompt, conflictsThreadTitle, homeRepo } from "./conflicts.js";
@@ -453,6 +454,9 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
       // last, so a row is never "N new" just because this is the first sweep
       // to list it or because the newest comment is your own.
       store.recordSeen(result.rows, result.sweptAt);
+      // A "Mark answered" lasts until a new comment arrives or the pull
+      // request leaves the list.
+      store.pruneAnswered(result.rows, result.failedRepos);
       bb.realtime.publish(REALTIME_CHANNEL, { sweptAt: result.sweptAt });
       bb.log.info(
         `swept ${result.repos.length} repo(s), ${result.rows.length} open PR(s)` +
@@ -501,7 +505,11 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
    */
   function currentRows() {
     const dismissals = store.dismissals();
-    return store.readRows().map((row) => applyDismissal(row, dismissals.get(`${row.repo}#${row.number}`)));
+    const answered = store.answered();
+    return store.readRows().map((row) => {
+      const key = `${row.repo}#${row.number}`;
+      return applyAnswered(applyDismissal(row, dismissals.get(key)), answered.get(key));
+    });
   }
 
   /** The project checked out for a repository, with its local path. */
@@ -895,6 +903,20 @@ export function registerPullRequests(bb: BbPluginApi, shared: PullRequestsShared
       store.setDismissal(repo, number, fingerprint, Date.now());
       bb.realtime.publish(REALTIME_CHANNEL, { sweptAt: null });
       bb.log.info(`dismissed failing checks on ${repo}#${number}: ${row!.failingChecks!.join(", ")}`);
+      return { ok: true };
+    },
+
+    "pullRequests.markAnswered"({ repo, number, answered }) {
+      if (!answered) {
+        store.setAnswered(repo, number, null, Date.now());
+        bb.realtime.publish(REALTIME_CHANNEL, { sweptAt: null });
+        return { ok: true };
+      }
+      const row = store.readRows().find((entry) => entry.repo === repo && entry.number === number);
+      const answerKey = row ? answerKeyOf(row) : null;
+      if (answerKey === null) return { ok: false };
+      store.setAnswered(repo, number, answerKey, Date.now());
+      bb.realtime.publish(REALTIME_CHANNEL, { sweptAt: null });
       return { ok: true };
     },
 

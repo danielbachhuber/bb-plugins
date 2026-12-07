@@ -29,6 +29,19 @@ export function groupForFlags(flags: readonly Flag[]): RowGroup {
 // Shared with Review Sweep, which draws the same checks badge.
 export type { CheckEntry, CheckOutcome, ChecksSummary };
 
+/** An unanswered inline review thread, as the row shows it. */
+export interface UnansweredComment {
+  /** Who opened the thread, or wrote the reply waiting on you when you opened it. */
+  author: string;
+  avatarUrl: string;
+  path: string;
+  /** The line on the current diff, or where it was before the code changed. */
+  line: number | null;
+  /** The first sentence or two, as plain text. */
+  excerpt: string;
+  url: string;
+}
+
 export interface ClassifiedRow {
   repo: string;
   number: number;
@@ -74,6 +87,15 @@ export interface ClassifiedRow {
    * stored before the sweep read it.
    */
   inlineComments?: number;
+  /**
+   * The unanswered threads, each as a short excerpt, at most ten. Absent on
+   * a row stored before the sweep read them.
+   */
+  unansweredComments?: UnansweredComment[];
+  /** The last comment on each unanswered thread, which a "Mark answered" is recorded against. */
+  answerKey?: string;
+  /** Unanswered threads you marked answered without replying, which count as answered. */
+  markedAnswered?: number;
   /**
    * Where it sits in its stack on GitHub, or null when it is in none. Absent on a row stored before the sweep read it.
    */
@@ -210,6 +232,8 @@ export interface AuthoredExtra {
   repliedThreads: number;
   unansweredBy: string[];
   inlineComments?: number;
+  unansweredComments?: UnansweredComment[];
+  answerKey?: string;
   /** Whether the row's repository runs checks at all; see repoRunsChecks. */
   repoHasChecks: boolean;
   reviewerOptional: boolean;

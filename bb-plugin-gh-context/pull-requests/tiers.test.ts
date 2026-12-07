@@ -59,6 +59,13 @@ describe("runOf", () => {
     expect(runOf(pr({ flags: ["conflict"] }))).toBe("needs-you");
   });
 
+  it("keeps an approved pull request in need you until its comment is answered", () => {
+    const approved = { flags: ["merge-ready"], approvedBy: ["hubber"], waitingOn: [], unresolvedThreads: 1 };
+    expect(runOf(pr(approved))).toBe("needs-you");
+    expect(runOf(pr({ ...approved, repliedThreads: 1 }))).toBe("ready");
+    expect(runOf(pr({ ...approved, unresolvedThreads: 0 }))).toBe("ready");
+  });
+
   it("puts one ready to merge in ready", () => {
     expect(runOf(pr({ flags: ["merge-ready"], approvedBy: ["hubber"], waitingOn: [] }))).toBe("ready");
   });

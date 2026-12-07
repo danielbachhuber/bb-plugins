@@ -169,6 +169,8 @@ export async function runSweep(
       row.repliedThreads = found.replied;
       row.unansweredBy = found.unansweredBy;
       row.inlineComments = found.inlineComments;
+      row.unansweredComments = found.unanswered;
+      row.answerKey = found.answerKey;
     }
     for (const { repo, number, extra } of extras) {
       const found = counts.get(threadKey(repo, number));
@@ -178,6 +180,8 @@ export async function runSweep(
       extra.repliedThreads = found.replied;
       extra.unansweredBy = found.unansweredBy;
       extra.inlineComments = found.inlineComments;
+      extra.unansweredComments = found.unanswered;
+      extra.answerKey = found.answerKey;
     }
   } catch {
     // Leave the counts at zero.

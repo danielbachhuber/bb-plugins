@@ -1,6 +1,7 @@
 import type { StackPosition } from "@danielb/gh-shared/gh";
 import type { CheckEntry } from "@danielb/gh-shared/gh";
 import type { Flag, Run } from "sweep-ui/types";
+import type { UnansweredComment } from "./types.js";
 import { DISPLAY_SECTIONS, hasOnlyPassiveFlags, sectionForRow } from "./actions.js";
 
 /**
@@ -41,6 +42,11 @@ export interface ListedPr {
   unansweredBy?: string[];
   /** Inline review comments, resolved threads included. */
   inlineComments?: number;
+  /** The unanswered threads, each as a short excerpt. */
+  unansweredComments?: UnansweredComment[];
+  answerKey?: string;
+  /** Unanswered threads marked answered without a reply. */
+  markedAnswered?: number;
   stack?: StackPosition | null;
   notedBy: string[];
   canSpawn: boolean;

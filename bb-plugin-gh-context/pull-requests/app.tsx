@@ -208,6 +208,18 @@ function Panel() {
     [reload, rpc],
   );
 
+  const onMarkAnswered = useCallback(
+    async (row: Row, answered: boolean) => {
+      const result = await rpc.call("pullRequests.markAnswered", { repo: row.repo, number: row.number, answered });
+      if (!result.ok) {
+        toast.error(answered ? "Could not mark the comments answered." : "Could not undo marking the comments answered.");
+        return;
+      }
+      await reload();
+    },
+    [reload, rpc],
+  );
+
   // The pull request whose Start thread box is open, with the seeds the
   // backend resolved for it, and the ones whose thread is starting.
   const box = useStartThreadBox<StartThreadDraft & { row: Row }>({
@@ -329,6 +341,7 @@ function Panel() {
         onArchive={onArchive}
         onNoteSave={onNoteSave}
         onDismissChecks={onDismissChecks}
+        onMarkAnswered={onMarkAnswered}
         onOpenLink={markSeen}
         loadFeedback={loadFeedback}
         threadStatus={threadStatus}

@@ -9,13 +9,14 @@ import { FeedbackDrawer, type FeedbackResult } from "sweep-ui/feedback";
 import { SweepList } from "sweep-ui/list";
 import { SkippedReposFooter } from "sweep-ui/skipped-repos";
 import {
+  Avatar,
   ChecksBadge,
   DiffCount,
   PullRequestIcon,
   ReviewerStack,
   type ReviewerTooltipProps,
 } from "sweep-ui/pull-request";
-import type { Stage, SweepItem, SweepStack } from "sweep-ui/types";
+import type { BodyControls, Stage, SweepItem, SweepStack } from "sweep-ui/types";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -34,7 +35,7 @@ import {
   usePrefersReducedMotion,
 } from "@/components/ui/loading-graphic";
 import { EmptyGraphic } from "@/components/ui/empty-graphic";
-import { actionSummary, commentsToRead } from "./actions.js";
+import { actionSummary, commentsToRead, unansweredThreads } from "./actions.js";
 import { relativeTime } from "./format.js";
 import { conflictRows } from "./conflicts.js";
 import { ConflictsDialog } from "./conflicts-dialog.js";
@@ -264,25 +265,119 @@ function FactIcons({ row, item, showRepo, avatarFor }: BodyProps) {
   );
 }
 
+/** How many unanswered comments the row shows before "and N more". */
+const COMMENTS_SHOWN = 2;
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** Whether UnansweredComments draws anything for the row. */
+function hasCommentLines(row: Row): boolean {
+  return (row.unansweredComments?.length ?? 0) > 0 || ((row.markedAnswered ?? 0) > 0 && unansweredThreads(row) === 0);
+}
+
+/**
+ * Each unanswered inline comment, one line apiece inside the banner: who left
+ * it, where, its first sentence or two, linking to it on GitHub. Past two, a
+ * last line opens the comments drawer. A row whose comments were marked
+ * answered says so instead, with Undo. Nothing for a row with neither.
+ */
+export function UnansweredComments({
+  row,
+  onMore,
+  onMarkAnswered,
+}: {
+  row: Row;
+  onMore?: () => void;
+  onMarkAnswered: (row: Row, answered: boolean) => void;
+}) {
+  const marked = row.markedAnswered ?? 0;
+  if (marked > 0 && unansweredThreads(row) === 0) {
+    return (
+      <p data-part="marked-answered" className="text-xs text-muted-foreground">
+        {plural(marked, "comment")} marked answered ·{" "}
+        <button
+          type="button"
+          className="font-medium underline-offset-2 hover:underline"
+          title="Count these comments as unanswered again"
+          onClick={() => onMarkAnswered(row, false)}
+        >
+          Undo
+        </button>
+      </p>
+    );
+  }
+  const comments = row.unansweredComments ?? [];
+  if (comments.length === 0) return null;
+  const shown = comments.slice(0, COMMENTS_SHOWN);
+  const more = Math.max(unansweredThreads(row), comments.length) - shown.length;
+  return (
+    <ul data-part="unanswered" aria-label="Unanswered comments" className="flex flex-col gap-1 text-xs">
+      {shown.map((comment) => {
+        const file = comment.path.split("/").pop() || comment.path;
+        const where = comment.line === null ? file : `${file}:${comment.line}`;
+        return (
+          <li key={comment.url} className="flex min-w-0 items-center gap-1.5">
+            <span className="shrink-0" title={comment.author}>
+              <Avatar login={comment.author} avatarUrl={comment.avatarUrl} />
+            </span>
+            <UrlLink
+              href={comment.url}
+              className="group flex min-w-0 items-baseline gap-1.5"
+              title={`${comment.author} on ${comment.path}${comment.line === null ? "" : `:${comment.line}`}`}
+            >
+              <span className="shrink-0 font-mono text-muted-foreground group-hover:underline">{where}</span>
+              <span className="min-w-0 truncate text-foreground">{comment.excerpt}</span>
+            </UrlLink>
+          </li>
+        );
+      })}
+      {more > 0 ? (
+        <li>
+          <button
+            type="button"
+            className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            onClick={onMore}
+          >
+            and {more} more
+          </button>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 /**
  * Under the title: a red banner naming what stops the pull request, or a green
- * one when it is ready to merge, then the fact icons. On a one-line Later row,
- * only the icons, inline.
+ * one when it is ready to merge, holding each unanswered comment, then the
+ * fact icons. On a one-line Later row, only the icons, inline.
  */
 function RowBody({
   line,
   onDismissChecks,
+  onMarkAnswered,
+  controls,
   ...props
-}: BodyProps & { line: boolean; onDismissChecks: (row: Row, dismissed: boolean) => void }) {
+}: BodyProps & {
+  line: boolean;
+  onDismissChecks: (row: Row, dismissed: boolean) => void;
+  onMarkAnswered: (row: Row, answered: boolean) => void;
+  controls: BodyControls;
+}) {
   const icons = <FactIcons {...props} />;
   if (line) return icons;
   const banner = bannerFor(props.row);
+  const comments = (
+    <UnansweredComments row={props.row} onMore={controls.openComments} onMarkAnswered={onMarkAnswered} />
+  );
   return (
     <>
       {banner ? (
         <StatusBanner
           tone={banner.tone}
           detail={banner.detail}
+          below={hasCommentLines(props.row) ? comments : undefined}
           action={
             banner.action ? (
               <BannerAction row={props.row} action={banner.action} onDismissChecks={onDismissChecks} />
@@ -292,6 +387,8 @@ function RowBody({
           {banner.text}
         </StatusBanner>
       ) : null}
+      {/* Without a banner to hold them, the lines sit under the title on their own. */}
+      {!banner && hasCommentLines(props.row) ? <div className="mt-1.5">{comments}</div> : null}
       <div className="mt-1.5">{icons}</div>
     </>
   );
@@ -549,6 +646,8 @@ export interface PrListViewProps {
   onNoteSave: (row: Row, body: string) => Promise<boolean>;
   /** Dismisses the row's failing checks, or with `false` flags them again. */
   onDismissChecks: (row: Row, dismissed: boolean) => void;
+  /** Counts the row's unanswered comments as answered, or with `false` takes that back. */
+  onMarkAnswered: (row: Row, answered: boolean) => void;
   /** The title was clicked, and the pull request is about to open. */
   onOpenLink: (row: Row) => void;
   /**
@@ -627,6 +726,7 @@ export function PrListView({
   onArchive,
   onNoteSave,
   onDismissChecks,
+  onMarkAnswered,
   onOpenLink,
   loadFeedback,
   avatarFor,
@@ -754,7 +854,7 @@ export function PrListView({
                 const row = rowsByKey.get(item.key);
                 return row?.stack ? <StackMenu stack={row.stack} current={row.number} className="-my-0.5" /> : null;
               }}
-              renderBody={(item, _open, line) => {
+              renderBody={(item, _open, line, controls) => {
                 const row = rowsByKey.get(item.key);
                 return row ? (
                   <RowBody
@@ -764,6 +864,8 @@ export function PrListView({
                     showRepo={showRepo}
                     avatarFor={avatarFor}
                     onDismissChecks={onDismissChecks}
+                    onMarkAnswered={onMarkAnswered}
+                    controls={controls}
                   />
                 ) : null;
               }}
@@ -826,6 +928,17 @@ export function PrListView({
                       <button type="button" className={LINE_ACTION} onClick={() => onArchive(row)}>
                         <Icon name="Archive" className="size-3" />
                         Archive thread
+                      </button>
+                    ) : null}
+                    {unansweredThreads(row) > 0 && (row.unansweredComments?.length ?? 0) > 0 ? (
+                      <button
+                        type="button"
+                        className={LINE_ACTION}
+                        title="Count the unanswered comments as answered until someone comments again"
+                        onClick={() => onMarkAnswered(row, true)}
+                      >
+                        <Icon name="Check" className="size-3" />
+                        Mark answered
                       </button>
                     ) : null}
                     <EarlierThreads row={row} onOpen={onOpen} />

@@ -313,6 +313,7 @@ export function displaySection(
   flags: readonly string[] = [],
   commentsToRead = 0,
   awaitingReReview = false,
+  unanswered = 0,
 ): DisplaySection {
   if (hasThread) return "in-progress";
   // A draft is not offered to anyone yet, so it is not waiting on you whatever
@@ -322,6 +323,10 @@ export function displaySection(
   if (isDraft) return "draft";
   if (isOnlyWaitingOnCi(flags, commentsToRead)) return "waiting-on-ci";
   if (group === "ready-to-merge") {
+    // An approval does not answer the question a reviewer left beside it, and
+    // the answer can still change the code. The row waits on you until you
+    // reply, resolve the thread, or mark it answered.
+    if (unanswered > 0) return "needs-action";
     // One approval clears the technical bar, but a pull request people were
     // asked to look at and have not is not the same thing as one nobody is
     // waiting on. Merging the first is a judgement call; merging the second is
@@ -374,6 +379,7 @@ export function sectionForRow(row: {
     row.flags,
     commentsToRead(row),
     row.awaitingReReview,
+    unansweredThreads(row),
   );
 }
 

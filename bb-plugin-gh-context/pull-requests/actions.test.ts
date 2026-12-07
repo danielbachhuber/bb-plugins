@@ -358,6 +358,14 @@ describe("displaySection", () => {
     expect(displaySection("ready-to-merge", false, false, 2)).toBe("partial-approval");
   });
 
+  it("holds an approved, green pull request in Needs Action while a comment is unanswered", () => {
+    expect(displaySection("ready-to-merge", false, false, 0, ["merge-ready"], 1, false, 1)).toBe("needs-action");
+    // Ahead of a reviewer still outstanding: the question is yours to answer either way.
+    expect(displaySection("ready-to-merge", false, false, 2, ["merge-ready"], 1, false, 1)).toBe("needs-action");
+    // Review notes with no open thread leave it ready.
+    expect(displaySection("ready-to-merge", false, false, 0, ["merge-ready"], 1, false, 0)).toBe("ready-to-merge");
+  });
+
   it("splits an unflagged row on whether it is a draft", () => {
     expect(displaySection("clean", false, false)).toBe("awaiting-review");
     expect(displaySection("clean", false, true)).toBe("draft");

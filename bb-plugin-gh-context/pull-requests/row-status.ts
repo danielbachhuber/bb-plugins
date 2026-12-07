@@ -149,6 +149,12 @@ export function bannerFor(row: ListedPr): Banner | null {
     return banner;
   }
   if (flags.includes("merge-ready")) {
+    // GitHub would merge it, but a reviewer's question is still open, so the
+    // row waits in Need you and the comments under the banner say what to answer.
+    const unanswered = unansweredThreads(row);
+    if (unanswered > 0) {
+      return { tone: "blocked", text: "Approved", detail: `answer ${plural(unanswered, "comment")} before merging` };
+    }
     // Feedback left alongside the approval is still green, since GitHub would
     // merge it, but it replaces who approved so the comments are not hidden.
     if (feedback) {

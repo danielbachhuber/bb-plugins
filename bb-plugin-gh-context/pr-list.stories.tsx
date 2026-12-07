@@ -584,6 +584,7 @@ function Frame({
             onArchive={noop}
             onNoteSave={async () => true}
             onDismissChecks={noop}
+            onMarkAnswered={noop}
             onOpenLink={noop}
             loadFeedback={async () => ({ entries: FEEDBACK, error: null })}
             avatarFor={avatarFor}
@@ -820,6 +821,89 @@ export function ResolveConflicts() {
             <ConflictsPicker rows={conflictRows(conflicted.rows)} showRepo={false} onStart={async () => {}} onCancel={noop} />
           </div>
         </TooltipProvider>
+      </StoryRow>
+    </StoryCard>
+  );
+}
+
+// Invented comments; none is copied from a real review.
+function unanswered(n: number, author: string, path: string, line: number | null, excerpt: string) {
+  return {
+    author,
+    avatarUrl: avatarFor(author),
+    path,
+    line,
+    excerpt,
+    url: `https://github.com/acme/widgets/pull/540#discussion_r${n}`,
+  };
+}
+
+/** Approved and green, with a question on one line, and one with four unanswered comments behind a conflict. */
+const withQuestions: Listing = {
+  ...baseline,
+  rows: [
+    row({
+      number: 540,
+      title: "Send the widget digest email from every region",
+      flags: ["merge-ready"],
+      approvedBy: ["hubber"],
+      commentedBy: ["hubber"],
+      unresolvedThreads: 1,
+      unansweredBy: ["hubber"],
+      unansweredComments: [
+        unanswered(1, "hubber", "src/digest/send.ts", 88, "What happens when a region has no widgets at all? Should we skip the email."),
+      ],
+      answerKey: "c1",
+      commentsCount: 1,
+      updatedAt: now - 3 * HOUR,
+    }),
+    row({
+      number: 536,
+      title: "Move gadget thumbnails to the shared image cache",
+      flags: ["conflict", "feedback"],
+      commentedBy: ["octocat", "hubber"],
+      unresolvedThreads: 4,
+      unansweredBy: ["octocat", "hubber"],
+      unansweredComments: [
+        unanswered(2, "octocat", "src/gadgets/thumbnail-cache.ts", 41, "This evicts on every write, which seems expensive for large accounts. Could it batch?"),
+        unanswered(3, "hubber", "src/gadgets/thumbnail.tsx", 12, "Nit: the alt text should name the gadget rather than say image."),
+        unanswered(4, "octocat", "docs/caching.md", null, "Worth a line on how long entries live."),
+        unanswered(5, "hubber", "src/gadgets/index.ts", 3, "Is this export still used?"),
+      ],
+      answerKey: "c2,c3,c4,c5",
+      commentsCount: 4,
+      updatedAt: now - 5 * HOUR,
+    }),
+    row({
+      number: 531,
+      title: "Retry the widget export when the queue is full",
+      flags: ["merge-ready"],
+      approvedBy: ["hubber"],
+      unresolvedThreads: 1,
+      repliedThreads: 1,
+      markedAnswered: 1,
+      commentsCount: 1,
+      updatedAt: now - DAY,
+    }),
+  ],
+};
+
+/**
+ * Each unanswered inline comment gets a line inside the banner: who left it,
+ * the file and line, and its first sentence or two, linking to it on GitHub.
+ * An approved pull request with one waits in Need you until it is answered,
+ * replied to, or marked answered. Past two comments, "and N more" opens the
+ * comments drawer. A row marked answered moves to Ready to merge and says so,
+ * with Undo.
+ */
+export function UnansweredComments() {
+  return (
+    <StoryCard>
+      <StoryRow
+        label="Unanswered comments"
+        hint="An approved row held in Need you by one question, a conflicted row with four comments, and one marked answered in Ready to merge."
+      >
+        <Frame listing={withQuestions} />
       </StoryRow>
     </StoryCard>
   );

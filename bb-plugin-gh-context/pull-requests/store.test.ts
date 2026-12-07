@@ -202,4 +202,23 @@ describe("seen comment counts", () => {
     store.setDismissal("acme/widgets", 7, null, 3);
     expect(store.dismissals().has("acme/widgets#7")).toBe(false);
   });
+
+  it("records a Mark answered, and prunes it once the threads change or the pull request leaves", () => {
+    const { store } = freshStore();
+    store.setAnswered("acme/widgets", 7, "c1", 1);
+    store.setAnswered("acme/widgets", 8, "c2", 1);
+    store.setAnswered("acme/widgets", 9, "c3", 1);
+    store.setAnswered("acme/gadgets", 1, "c4", 1);
+    expect(store.answered().get("acme/widgets#7")).toBe("c1");
+
+    store.pruneAnswered(
+      [row({ number: 7, answerKey: "c1" }), row({ number: 8, answerKey: "c2,c5" })],
+      ["acme/gadgets"],
+    );
+    // 7 still matches; 8 has a new comment; 9 left the list; gadgets failed to sweep, so it stays.
+    expect([...store.answered().keys()].sort()).toEqual(["acme/gadgets#1", "acme/widgets#7"]);
+
+    store.setAnswered("acme/widgets", 7, null, 2);
+    expect(store.answered().has("acme/widgets#7")).toBe(false);
+  });
 });

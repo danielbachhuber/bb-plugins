@@ -31,6 +31,15 @@ conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
 The rows sit in sections, newest first within each: **Ready to merge**,
 **Working**, and **Need you** on the left, and **Waiting** and **Drafts**
 beside them, or below them when the page is narrower than 72rem.
+Each unanswered inline review comment gets its own line inside the row's
+banner: the reviewer's avatar, the file and line, and the comment's first
+sentence or two, linking to it on GitHub. Past two, **and N more** opens the
+comments drawer. An approved, green pull request with an unanswered comment
+waits in Need you, reading "Approved · answer 1 comment before merging",
+until you reply or resolve the thread. **Mark answered** moves it on without
+a reply. That mark is kept against the last comment on each unanswered
+thread, so a new comment brings the row back, and the sweep deletes the mark
+then, or once the pull request is no longer open. **Undo** takes it back.
 A stacked pull request stays in Waiting until every open one below it is
 ready to merge, since GitHub merges a stack from the bottom. Its row names
 the ones it is waiting on.
@@ -111,11 +120,14 @@ pages, and the Dashboard read one shared record per issue. The banner calls
 `gh` only for a record over 6 minutes old, or, at most once a minute, when bb's
 PR status reports a newer push or different checks than the record holds. The Pull requests, Reviews, and
 Issues pages each sweep every 5 minutes and on **Refresh**, with one GitHub
-search plus about one query per repository. The Milestones page makes one
+search plus about one query per repository. The Pull requests sweep reads
+the review threads, including the unanswered comments' text, in one more
+GraphQL call per hundred pull requests, at about two points each. The Milestones page makes one
 GraphQL call per repository every 30 minutes, including the Dashboard's, and
 the Dashboard's mirror syncs when the page opens and is over 30 minutes old.
 
-Notes, holds, and seen comment counts stay until you clear them, and a
+Notes, holds, and seen comment counts stay until you clear them, a **Mark
+answered** until a new comment or the pull request closes, and a
 thread's links go when it is archived. A pull request or issue on no page's list
 is deleted a day after it was last fetched. The Dashboard's first sync backfills
 two years, and after each sync it deletes the closed pull requests and issues
