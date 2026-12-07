@@ -38,6 +38,6 @@ export const THREAD_INSTRUCTIONS = [
   "same key to show the result. Keep every item in the file, including the",
   "ones already handled: an item you drop vanishes instead of reading as done.",
   "",
-  "Pin a file you keep editing across turns, or one the user asks for, with",
-  "`bb impromptu-ui pin <path>`.",
+  "Pin a file or link you keep using across turns, or one the user asks for,",
+  "with `bb impromptu-ui pin <path|url> [--title <name>]`.",
 ].join("\n");

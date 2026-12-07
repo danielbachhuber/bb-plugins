@@ -134,10 +134,10 @@ export const rpcContract = defineRpcContract({
     input: z.object({ days: z.number().int().positive().max(90).default(14) }),
     output: z.object({ threadIds: z.array(z.string()) }),
   },
-  /** The files pinned above a thread's composer, oldest first. */
+  /** The files and links pinned above a thread's composer, oldest first. */
   composer_pins: {
     input: z.object({ threadId: z.string().min(1) }),
-    output: z.object({ pins: z.array(z.object({ path: z.string(), hostId: z.string().nullable(), pinnedAt: z.string() })) }),
+    output: z.object({ pins: z.array(z.object({ path: z.string(), hostId: z.string().nullable(), title: z.string().nullable(), pinnedAt: z.string() })) }),
   },
   /** The user's × on a pin. The agent does not pin it again on its own. */
   pin_remove: {

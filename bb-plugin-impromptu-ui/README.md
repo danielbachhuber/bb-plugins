@@ -29,7 +29,7 @@ With Impromptu UI, you can:
 - A view with the `inline` layout asks one to three questions instead. Click an answer, or type your own and press Enter, without opening the side panel.
   An inline view that holds something only cards can show, such as a status, a draft, or a single button, is published as cards, and `publish` prints a warning naming the field.
 - A last step that depends on the rest, such as a code review's verdict, waits under the rows as a **Then** row until everything above it is handled.
-- Files the thread keeps working on, such as a draft email and its screenshot, are pinned as chips at the top of the card. Click one to open it in bb's file preview, or press its × to unpin it. The agent pins a file when you ask, and on its own when it edits or rebuilds the same file across turns. It won't pin again a file you unpinned unless you ask for it back.
+- Files and links the thread keeps working on, such as a draft email and its screenshot, or the issue and spreadsheet it works from, are pinned as chips at the top of the card. Click a file to open it in bb's file preview, or a link to open it in the browser, and press its × to unpin it. The agent pins one when you ask, and on its own when it edits or rebuilds the same file across turns. It won't pin again one you unpinned unless you ask for it back.
 
 
 ## For agents
@@ -42,9 +42,9 @@ bb impromptu-ui state [--key <name>]                        # read what the user
 bb impromptu-ui hide [--key <name>]                         # hide a view
 bb impromptu-ui clear-resolved [--key <name>]               # take done and dismissed cards out
 bb impromptu-ui list                                        # list this thread's views
-bb impromptu-ui pin <path> ... [--again]                    # pin files above the composer
-bb impromptu-ui unpin <path> ... | --all                    # unpin them
-bb impromptu-ui pins                                        # list the pinned files
+bb impromptu-ui pin <path|url> ... [--title <name>] [--again]  # pin files or links above the composer
+bb impromptu-ui unpin <path|url> ... | --all                # unpin them
+bb impromptu-ui pins                                        # list the pinned files and links
 bb impromptu-ui schema                                      # print everything a view can hold
 ```
 
@@ -85,7 +85,7 @@ Each fix lands in one of three places: the skill that should have published, the
 
 ## Storage
 
-Views, what you did with each item, a visual review's images, and each thread's pinned files are kept in the plugin's own database on this machine. Once a day, and when the plugin starts, it deletes each view whose threads are all deleted or have been archived for longer than `keepArchivedDays`. That means the thread that published the view and every thread its items name. A thread's pins are deleted on the same terms. The run makes one `threads.get` request for each of those threads and each thread with pins. A thread keeps at most 12 pins; pinning a 13th unpins the oldest. Pinning makes one `threads.get` and one `environments.get` request, to find the host bb's file preview opens the file on. A thread it cannot look up keeps its views until the next run. Once deleted views have freed at least 32 MB and a quarter of the file, the run compacts the database so the file gets smaller.
+Views, what you did with each item, a visual review's images, and each thread's pinned files are kept in the plugin's own database on this machine. Once a day, and when the plugin starts, it deletes each view whose threads are all deleted or have been archived for longer than `keepArchivedDays`. That means the thread that published the view and every thread its items name. A thread's pins are deleted on the same terms. The run makes one `threads.get` request for each of those threads and each thread with pins. A thread keeps at most 12 pins; pinning a 13th unpins the oldest. Pinning a file makes one `threads.get` and one `environments.get` request, to find the host bb's file preview opens the file on. Pinning a link makes none. A thread it cannot look up keeps its views until the next run. Once deleted views have freed at least 32 MB and a quarter of the file, the run compacts the database so the file gets smaller.
 
 ## Requirements
 

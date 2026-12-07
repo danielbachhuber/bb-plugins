@@ -20,7 +20,7 @@ import { viewJsonSchema } from "./view/describe.js";
 import { INLINE_REPLY_LABEL, inlineReplyMessage } from "./view/inline.js";
 import { runCommand } from "./view/run-command.js";
 import { THREAD_INSTRUCTIONS } from "./view/instructions.js";
-import { PIN_MIGRATIONS, createPinStore, pinPath } from "./view/pins.js";
+import { PIN_MIGRATIONS, createPinStore, isPinUrl, pinPath } from "./view/pins.js";
 import { fetchArgsFor, threadEnvironment } from "./view/thread-environment.js";
 import { itemThreadPrompt } from "./view/thread-prompt.js";
 import { MAX_IMAGE_BYTES, feedbackMessage, hasFeedback, imageMime, type Feedback } from "./view/review.js";
@@ -532,8 +532,8 @@ export default async function plugin(bb: BbPluginApi) {
     "  bb impromptu-ui hide [--key <name>]",
     "  bb impromptu-ui clear-resolved [--key <name>]",
     "  bb impromptu-ui list",
-    "  bb impromptu-ui pin <path> ... [--again]",
-    "  bb impromptu-ui unpin <path> ... | --all",
+    "  bb impromptu-ui pin <path|url> ... [--title <name>] [--again]",
+    "  bb impromptu-ui unpin <path|url> ... | --all",
     "  bb impromptu-ui pins",
     "  bb impromptu-ui schema",
     "",
@@ -549,10 +549,13 @@ export default async function plugin(bb: BbPluginApi) {
     "once nothing in it is open. `schema` prints the JSON Schema of the view file,",
     "everything a view can hold; the impromptu-ui skill shows how to use it.",
     "",
-    "`pin` puts files at the top of the composer card, where a click opens them",
-    "in bb's file preview, until `unpin` or the user's × takes them off. Pin the",
-    "files the thread keeps working on. A file the user unpinned stays off unless",
-    "`--again` is given, for when they ask for it back. `pins` lists them.",
+    "`pin` puts files and http(s) links at the top of the composer card, where a",
+    "click opens a file in bb's file preview and a link in the browser, until",
+    "`unpin` or the user's × takes them off. Pin the files and links the thread",
+    "keeps working on, such as a draft, an issue, or a spreadsheet. `--title`",
+    "names the chip, for one pin at a time; without it a GitHub link shows as",
+    "`repo#12` and a Google file by its kind. A pin the user unpinned stays off",
+    "unless `--again` is given, for when they ask for it back. `pins` lists them.",
   ].join("\n");
 
   function flag(args: string[], name: string): string | undefined {
@@ -592,15 +595,15 @@ export default async function plugin(bb: BbPluginApi) {
       { name: "list", summary: "List this thread's views", usage: "bb impromptu-ui list" },
       {
         name: "pin",
-        summary: "Pin files to the top of this thread's composer card",
-        usage: "bb impromptu-ui pin <path> ... [--again]",
+        summary: "Pin files or links to the top of this thread's composer card",
+        usage: "bb impromptu-ui pin <path|url> ... [--title <name>] [--again]",
       },
       {
         name: "unpin",
-        summary: "Take pinned files off this thread's composer card",
-        usage: "bb impromptu-ui unpin <path> ... | --all",
+        summary: "Take pinned files or links off this thread's composer card",
+        usage: "bb impromptu-ui unpin <path|url> ... | --all",
       },
-      { name: "pins", summary: "List the files pinned above this thread's composer", usage: "bb impromptu-ui pins" },
+      { name: "pins", summary: "List the files and links pinned above this thread's composer", usage: "bb impromptu-ui pins" },
       {
         name: "schema",
         summary: "Print the JSON Schema of the view file: everything a view can hold",
@@ -812,27 +815,42 @@ export default async function plugin(bb: BbPluginApi) {
           };
         }
         case "pin": {
-          const paths = args.filter((arg) => arg !== "--again");
+          const title = flag(args, "title")?.trim() || null;
+          const paths = args.filter((arg, at) => arg !== "--again" && arg !== "--title" && args[at - 1] !== "--title");
           if (paths.length === 0) return { exitCode: 1, stderr: usage };
-          const hostId = await threadHost(threadId);
+          if (title !== null && paths.length > 1) return { exitCode: 1, stderr: "--title names one pin; pin the others in their own command." };
+          const hostId = paths.every(isPinUrl) ? null : await threadHost(threadId);
           const lines: string[] = [];
           let failed = false;
           for (const arg of paths) {
             const path = pinPath(arg, ctx.cwd);
-            try {
-              if (!(await stat(path)).isFile()) throw new Error();
-            } catch {
-              lines.push(`No file at ${path}.`);
-              failed = true;
-              continue;
+            const url = isPinUrl(path);
+            if (url) {
+              try {
+                new URL(path);
+              } catch {
+                lines.push(`Not a link: ${path}.`);
+                failed = true;
+                continue;
+              }
+            } else {
+              try {
+                if (!(await stat(path)).isFile()) throw new Error();
+              } catch {
+                lines.push(`No file at ${path}.`);
+                failed = true;
+                continue;
+              }
             }
-            const result = pins.add(threadId, path, hostId, now(), args.includes("--again"));
+            const result = pins.add(threadId, path, url ? null : hostId, now(), args.includes("--again"), title);
             lines.push(
               result === "pinned"
                 ? `Pinned ${path}.`
-                : result === "already"
-                  ? `${path} is already pinned.`
-                  : `Not pinned: the user unpinned ${path}. Pin it with --again only if they ask for it back.`,
+                : result === "renamed"
+                  ? `Renamed ${path} to ${title}.`
+                  : result === "already"
+                    ? `${path} is already pinned.`
+                    : `Not pinned: the user unpinned ${path}. Pin it with --again only if they ask for it back.`,
             );
           }
           pinsChanged(threadId);

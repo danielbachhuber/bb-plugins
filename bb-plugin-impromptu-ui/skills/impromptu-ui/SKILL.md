@@ -436,11 +436,13 @@ Hides the view from above this thread's composer, as the archive button on its h
 
 To take only the cards the user has already acted on out of this thread's views, and hide the views with nothing left open, run `bb impromptu-ui clear-resolved`. The `impromptu-ui-refresh-cards` skill covers it.
 
-## Pin the files you keep working on
+## Pin the files and links you keep working on
 
 `bb impromptu-ui pin <path> ...` puts files at the top of the card above the composer, as chips that open in bb's file preview. Pin a file when the user asks, and on your own when you edit or rebuild the same file across turns, such as a draft and its images, or a before-and-after `index.html`. Pin once; pinning again does nothing. `bb impromptu-ui unpin <path>` takes it off when the work on it is done, and `bb impromptu-ui pins` lists what is pinned.
 
-The user can unpin a file with its ×. `pin` then refuses that file and says so: leave it off, and pass `--again` only when the user asks for it back.
+An http(s) link pins the same way and opens in the browser, so pin the issue, pull request, or spreadsheet the thread works from rather than a local file that links to it. Give each its name with `--title`, one link per command: `bb impromptu-ui pin https://docs.google.com/spreadsheets/d/… --title "Docs inventory"`. Without a title a GitHub issue or pull request shows as `repo#12` and a Google file by its kind, such as "Google Sheet". Pinning a pinned link again with a new `--title` renames its chip.
+
+The user can unpin a file or link with its ×. `pin` then refuses that file and says so: leave it off, and pass `--again` only when the user asks for it back.
 
 ## When it falls short
 

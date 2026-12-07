@@ -74,6 +74,32 @@ describe("bb impromptu-ui pin", () => {
   });
 });
 
+describe("bb impromptu-ui pin, with links", () => {
+  it("pins a link without a file or a host, with an optional title", async () => {
+    const { cli, rpc } = await start();
+    const dir = workdir();
+    const issue = "https://github.com/acme/widgets/issues/12";
+    const sheet = "https://docs.google.com/spreadsheets/d/abc123/edit#gid=0";
+    expect((await cli(dir, "pin", issue)).stdout).toBe(`Pinned ${issue}.`);
+    expect((await cli(dir, "pin", sheet, "--title", "Docs inventory")).stdout).toBe(`Pinned ${sheet}.`);
+    const { pins } = await rpc("composer_pins", { threadId: "thr_a" });
+    const byPath = Object.fromEntries(pins.map((pin: { path: string }) => [pin.path, pin]));
+    expect(byPath[issue]).toMatchObject({ hostId: null, title: null });
+    expect(byPath[sheet]).toMatchObject({ hostId: null, title: "Docs inventory" });
+    expect((await cli(dir, "unpin", issue)).stdout).toBe(`Unpinned ${issue}.`);
+  });
+
+  it("renames a pinned link given a new title, and refuses one title for several pins", async () => {
+    const { cli, rpc } = await start();
+    const dir = workdir();
+    const url = "https://example.com/report";
+    await cli(dir, "pin", url);
+    expect((await cli(dir, "pin", url, "--title", "Report")).stdout).toBe(`Renamed ${url} to Report.`);
+    expect((await rpc("composer_pins", { threadId: "thr_a" })).pins[0].title).toBe("Report");
+    expect((await cli(dir, "pin", url, "https://example.com/b", "--title", "X")).exitCode).toBe(1);
+  });
+});
+
 describe("pin store", () => {
   function setup() {
     const db = new Database(":memory:");
@@ -103,6 +129,16 @@ describe("pin paths", () => {
     expect(pinPath("~/drafts/a.md", "/work", "/home/octocat")).toBe("/home/octocat/drafts/a.md");
     expect(pinPath("tmp/../index.html", "/work")).toBe("/work/index.html");
     expect(pinPath("/abs//b.png", "/work")).toBe("/abs/b.png");
+    expect(pinPath("https://example.com/a", "/work")).toBe("https://example.com/a");
+  });
+
+  it("names a link by its GitHub number, its Google file kind, its title, or its host and last segment", () => {
+    expect(pinName("https://github.com/acme/widgets/pull/7")).toBe("widgets#7");
+    expect(pinName("https://docs.google.com/spreadsheets/d/abc/edit")).toBe("Google Sheet");
+    expect(pinName("https://docs.google.com/document/d/abc/edit", "Plan")).toBe("Plan");
+    expect(pinName("https://example.com/reports/q3")).toBe("example.com/…/q3");
+    expect(pinName("https://www.example.com/")).toBe("example.com");
+    expect(pinKind("https://example.com/shot.png")).toBe("link");
   });
 
   it("names a pin by its file and picks its icon from the extension", () => {

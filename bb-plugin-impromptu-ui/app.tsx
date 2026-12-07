@@ -15,6 +15,7 @@ import {
   useComposerView,
   useRealtime,
   useRpc,
+  UrlLink,
   type PluginThreadPanelProps,
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import type { StoredView } from "./view/store.js";
 import { firstOpenItem, nextOpenItem, ViewPanel, type LinkedThread } from "./view/view-panel.js";
 import { ListPanel } from "./view/list-panel.js";
 import { PinChips, type PinChip } from "./view/pin-chips.js";
+import { isPinUrl } from "./view/pin-names.js";
 import { StartThreadDialog, announceStartedThread, type StartThreadSeed } from "@danielbachhuber/bb-plugin-component-library/start-thread";
 import * as dialogParts from "@/components/ui/dialog";
 import { viewFor } from "./view/store.js";
@@ -383,7 +385,11 @@ function Banner() {
         pins={pins}
         onUnpin={unpin}
         link={(pin, children, className) =>
-          pin.hostId === null ? (
+          isPinUrl(pin.path) ? (
+            <UrlLink href={pin.path} className={className}>
+              {children}
+            </UrlLink>
+          ) : pin.hostId === null ? (
             <span className={className}>{children}</span>
           ) : (
             <FileLink target={{ kind: "host", hostId: pin.hostId, path: pin.path }} className={className}>

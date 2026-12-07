@@ -4,7 +4,7 @@
 - **Create several PRs at once** without juggling threads. Each fix waits on its own card, with its diff and PR description, until you click **Commit, push, and open PR**.
 - **Answer "Should I go ahead?" in one click.** The question sits above the composer with its answers as buttons and a field for something else.
 - **Find the design you want** by reacting to variations instead of describing it up front. Pick one from a film strip, or leave notes for the next round.
-- **Keep the files you're working on one click away.** The agent pins them as chips above the composer, and each opens in bb's file preview.
+- **Keep the files and links you're working on one click away.** The agent pins them as chips above the composer. A file opens in bb's file preview, and a link, such as an issue or a spreadsheet, in the browser.
 
 ## How it works
 
