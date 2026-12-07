@@ -1,7 +1,8 @@
 // One milestone's page: when it is due and how it moved over the period, a
 // strip of where its issues stand, its history since it was created, then
 // every open issue grouped by where it stands, and the closed ones behind a
-// toggle. Display only: the page gives each row's thread button its handler,
+// toggle. A search box narrows both lists by title, number, or assignee, and
+// opens the closed list while it holds text. Display only: the page gives each row's thread button its handler,
 // and the row contexts from component-library's item-row.
 import { useState } from "react";
 import { ItemRow } from "@danielbachhuber/bb-plugin-component-library/item-row";
@@ -16,6 +17,7 @@ import {
 } from "@danielbachhuber/bb-plugin-component-library/milestones";
 
 import type { MilestonePageData } from "./contract";
+import { issueMatches, SearchField, searchWords } from "./search";
 
 const DAY = 86_400_000;
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
@@ -33,6 +35,7 @@ export function MilestonePage({
   onThread,
   now = Date.now(),
   initialShowClosed = false,
+  initialQuery = "",
 }: {
   repo: string;
   number: number;
@@ -44,9 +47,24 @@ export function MilestonePage({
   now?: number;
   /** Opens the closed list, for stories. */
   initialShowClosed?: boolean;
+  /** Fills the search box, for stories. */
+  initialQuery?: string;
 }) {
   const [showClosed, setShowClosed] = useState(initialShowClosed);
+  const [query, setQuery] = useState(initialQuery);
   const milestone = data?.milestone ?? null;
+  const words = searchWords(query);
+  const searching = words.length > 0;
+  const open = data?.open.filter((issue) => issueMatches(issue, words)) ?? [];
+  const closed = data?.closed.filter((issue) => issueMatches(issue, words)) ?? [];
+  // While searching, the closed list opens on its own, and its toggle closes it
+  // for this search only.
+  const [closedHiddenInSearch, setClosedHiddenInSearch] = useState(false);
+  const closedShown = searching ? !closedHiddenInSearch : showClosed;
+  const onQuery = (next: string) => {
+    setQuery(next);
+    setClosedHiddenInSearch(false);
+  };
 
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto">
@@ -103,12 +121,19 @@ export function MilestonePage({
             </div>
 
             <div className="mt-6">
-              <h3 className="text-sm font-medium">Open issues, by where they stand</h3>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h3 className="text-sm font-medium">Open issues, by where they stand</h3>
+                <SearchField label="Search issues" query={query} onChange={onQuery} />
+              </div>
               {data.open.length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">Nothing open.</p>
+              ) : open.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  No open issues match “{query.trim()}”{closed.length > 0 ? "; closed ones do, below" : ""}.
+                </p>
               ) : (
                 STANDINGS.map((standing) => {
-                  const rows = data.open.filter((issue) => issue.standing === standing.key);
+                  const rows = open.filter((issue) => issue.standing === standing.key);
                   if (rows.length === 0) return null;
                   return (
                     <div key={standing.key} className="mt-3">
@@ -142,22 +167,25 @@ export function MilestonePage({
               )}
             </div>
 
-            {data.closed.length === 0 ? null : (
+            {data.closed.length === 0 || (searching && closed.length === 0) ? null : (
               <div className="mt-5">
                 <button
                   type="button"
-                  onClick={() => setShowClosed((open) => !open)}
-                  aria-expanded={showClosed}
+                  onClick={() => (searching ? setClosedHiddenInSearch((hidden) => !hidden) : setShowClosed((shown) => !shown))}
+                  aria-expanded={closedShown}
                   className="cursor-pointer text-sm font-medium hover:underline"
                 >
-                  Closed <span className="font-normal tabular-nums text-muted-foreground">{data.closed.length}</span>
+                  Closed{" "}
+                  <span className="font-normal tabular-nums text-muted-foreground">
+                    {searching ? `${closed.length} of ${data.closed.length}` : data.closed.length}
+                  </span>
                   <span aria-hidden className="ml-1 text-muted-foreground">
-                    {showClosed ? "⌄" : "›"}
+                    {closedShown ? "⌄" : "›"}
                   </span>
                 </button>
-                {showClosed ? (
+                {closedShown ? (
                   <ul className="mt-1 divide-y divide-border rounded-lg border border-border bg-card text-sm">
-                    {data.closed.map((issue) => (
+                    {closed.map((issue) => (
                       <ItemRow
                         key={issue.number}
                         number={issue.number}

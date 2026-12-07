@@ -1,6 +1,6 @@
 import { MilestoneList } from "./milestones/list-view";
 import { MilestonePage } from "./milestones/milestone-page";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ThreadStatus } from "@danielbachhuber/bb-plugin-component-library/thread-status";
 import { ThreadStatusContext } from "@danielbachhuber/bb-plugin-component-library/item-row";
 
@@ -25,6 +25,12 @@ function Threads({ children }: { children: ReactNode }) {
 
 /** Every open milestone in each repository checked out here, due soonest first, with the repositories that have none named at the end. */
 export const Milestones = () => <MilestoneList listing={listingFor(NOW)} onOpenMilestone={() => {}} now={NOW} />;
+
+/** The search box narrows every repository's table to the milestones whose title or repository holds each word typed, and counts how many of each repository's milestones still show. */
+export const MilestonesSearched = () => {
+  const [query, setQuery] = useState("sprocket");
+  return <MilestoneList listing={listingFor(NOW)} onOpenMilestone={() => {}} now={NOW} query={query} onQueryChange={setQuery} />;
+};
 
 /** Before the first sync has finished. */
 export const FirstSync = () => (
@@ -72,4 +78,11 @@ export const MilestoneGone = () => (
     onThread={() => {}}
     now={NOW}
   />
+);
+
+/** The search box on a milestone's page narrows the open and closed issues by title, number, or assignee, and opens the closed list to show the closed ones that match. */
+export const MilestoneSearched = () => (
+  <Threads>
+    <MilestonePage repo="acme/widgets" number={14} data={milestonePageFor(NOW)} onBack={() => {}} onThread={() => {}} now={NOW} initialQuery="sprocket" />
+  </Threads>
 );

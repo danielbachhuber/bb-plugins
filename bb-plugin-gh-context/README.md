@@ -76,7 +76,9 @@ closing pull request moves it to In Review.
 ![The Milestones page: a table per repository with each milestone's due date, progress bar, open and unassigned counts, and six weeks of added and closed](screenshots/milestones--milestones.png)
 
 The **Milestones** page shows every open milestone in the repositories checked
-out here, how far along each is, and where each of its issues stands. The
+out here, how far along each is, and where each of its issues stands. A
+search box on the list narrows it by milestone title or repository, and one on
+a milestone's page narrows its issues by title, number, or assignee. The
 **Dashboard** charts how people contribute to one repository over a period
 you pick, from a local mirror of its pull requests, reviews, issues, and
 releases, with a page for each person and team.
