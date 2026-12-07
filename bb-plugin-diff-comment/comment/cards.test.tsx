@@ -100,15 +100,52 @@ describe("CommentCard's Post to GitHub", () => {
     createdAt: "2026-09-14T00:00:00.000Z",
     updatedAt: "2026-09-14T00:00:00.000Z",
   };
-  const card = (comment: Comment, check = vi.fn(async (): Promise<GithubTarget> => ({ state: "ready", number: 7 }))) => (
+  const card = (
+    comment: Comment,
+    check = vi.fn(async (): Promise<GithubTarget> => ({ state: "ready", number: 7 })),
+    post: (body: string) => Promise<void> = async () => {},
+    draft = async () => "```suggestion\nconst b = 2;\n```",
+  ) => (
     <CommentCard
       comment={comment}
       onSetState={() => {}}
       onEdit={() => {}}
       onRemove={() => {}}
-      github={{ check, post: async () => {} }}
+      github={{ check, draft, post }}
     />
   );
+
+  it("opens an editor holding the draft, and posts the text as edited", async () => {
+    const post = vi.fn(async (_body: string) => {});
+    const view = await render(card(base, undefined, post));
+    await act(async () => button(view, "Post to GitHub")!.click());
+    const box = view.querySelector("textarea")!;
+    expect(box.value).toBe("```suggestion\nconst b = 2;\n```");
+    expect(view.textContent).toContain("pending review on #7");
+    await type(box, "Maybe this?\n\n```suggestion\nconst b = 2;\n```");
+    await act(async () => button(view, "Add to GitHub review")!.click());
+    expect(post).toHaveBeenCalledWith("Maybe this?\n\n```suggestion\nconst b = 2;\n```");
+  });
+
+  it("keeps the text, with the reason, when GitHub refuses", async () => {
+    const post = vi.fn(async () => {
+      throw new Error("pull request is locked");
+    });
+    const view = await render(card(base, undefined, post));
+    await act(async () => button(view, "Post to GitHub")!.click());
+    await act(async () => button(view, "Add to GitHub review")!.click());
+    expect(view.textContent).toContain("pull request is locked");
+    expect(view.querySelector("textarea")!.value).toBe("```suggestion\nconst b = 2;\n```");
+  });
+
+  it("closes the editor on Cancel without posting", async () => {
+    const post = vi.fn(async () => {});
+    const view = await render(card(base, undefined, post));
+    await act(async () => button(view, "Post to GitHub")!.click());
+    await act(async () => button(view, "Cancel")!.click());
+    expect(view.querySelector("textarea")).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
 
   it("is offered on an answered comment", async () => {
     const view = await render(card(base));

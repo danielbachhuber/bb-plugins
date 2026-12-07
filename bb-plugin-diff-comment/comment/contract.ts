@@ -160,9 +160,21 @@ export const rpcShape = {
     }),
     output: z.object({ ok: z.literal(true) }),
   },
-  /** Post a comment, and the agent's answer if any, as one draft, then resolve it. */
-  comments_post_to_github: {
+  /**
+   * The text Post to GitHub starts its editor with: the agent's suggestion
+   * when its latest answer has one, otherwise the comment and its answers.
+   */
+  comments_github_draft: {
     input: z.object({ threadId: z.string().min(1), id: z.string().min(1) }),
+    output: z.object({ body: z.string() }),
+  },
+  /** Post the text the user settled on as a draft on the comment's line, then resolve it. */
+  comments_post_to_github: {
+    input: z.object({
+      threadId: z.string().min(1),
+      id: z.string().min(1),
+      body: z.string().trim().min(1).max(MAX_BODY),
+    }),
     output: commentSchema,
   },
 } as const;

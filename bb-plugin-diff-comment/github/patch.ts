@@ -107,3 +107,22 @@ export function exchangeBody(
   }
   return parts.join("\n\n");
 }
+
+const SUGGESTION_BLOCK = /^```suggestion[ \t]*\n[\s\S]*?^```[ \t]*$/gm;
+
+/**
+ * What Post to GitHub puts in the editor before the user edits it. When the
+ * agent's latest answer holds a suggestion, only the suggestion: the rest of
+ * that answer is written to the user, not to the pull request's author.
+ * Otherwise the whole exchange, as `exchangeBody` words it.
+ */
+export function draftBody(
+  question: string,
+  messages: ReadonlyArray<{ author: "you" | "agent"; body: string }>,
+  providerId: string | null,
+): string {
+  const answer = [...messages].reverse().find((message) => message.author === "agent");
+  const suggestions = answer === undefined ? null : answer.body.match(SUGGESTION_BLOCK);
+  if (suggestions !== null && suggestions.length > 0) return suggestions.join("\n\n");
+  return messages.length === 0 ? question.trim() : exchangeBody(question, messages, providerId);
+}

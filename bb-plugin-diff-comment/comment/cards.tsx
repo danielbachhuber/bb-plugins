@@ -29,10 +29,13 @@ export interface GithubAction {
   post: (body: string) => Promise<void>;
 }
 
-/** The card's version: what it posts is already written. */
+/** The card's version: it opens an editor holding a draft the server words. */
 export interface PostExchangeAction {
   check: () => Promise<GithubTarget>;
-  post: () => Promise<void>;
+  /** The editor's starting text: the agent's suggestion, or the whole exchange. */
+  draft: () => Promise<string>;
+  /** Resolves once GitHub has the comment; rejects with the reason it doesn't. */
+  post: (body: string) => Promise<void>;
 }
 
 /** Read the GitHub target once on mount. Null while it is being checked. */
@@ -492,19 +495,27 @@ export function CommentCard({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [replying, setReplying] = useState(false);
+  /** The text in the Post to GitHub editor while it is open. */
+  const [posting, setPosting] = useState<string | null>(null);
   const messages = conversation(comment);
   const [error, setError] = useState<string | null>(null);
   const offerGithub = github !== undefined && !comment.github && comment.state !== "resolved";
   const target = useGithubTarget(offerGithub ? github : undefined);
 
-  const postToGithub = () => {
+  const openPostEditor = () => {
     if (github === undefined) return;
     setBusy(true);
     setError(null);
-    github.post().catch((cause: unknown) => {
-      setError(errorText(cause));
-      setBusy(false);
-    });
+    github.draft().then(
+      (body) => {
+        setPosting(body);
+        setBusy(false);
+      },
+      (cause: unknown) => {
+        setError(errorText(cause));
+        setBusy(false);
+      },
+    );
   };
 
   const askAgent = () => {
@@ -580,7 +591,22 @@ export function CommentCard({
         </div>
       ))}
 
-      {replying ? (
+      {posting !== null && github !== undefined ? (
+        <div className="border-t">
+          <p className="text-muted-foreground px-3 pt-2.5 text-xs">
+            {target?.state === "ready"
+              ? `Draft for your pending review on #${target.number}. Edit it before it goes.`
+              : "Draft for your pending review. Edit it before it goes."}
+          </p>
+          <BodyEditor
+            initialBody={posting}
+            suggestionLine={suggestionLine}
+            submitLabel="Add to GitHub review"
+            onCancel={() => setPosting(null)}
+            onSubmit={(body) => github.post(body)}
+          />
+        </div>
+      ) : replying ? (
         <div className="border-t">
           <BodyEditor
             initialBody=""
@@ -626,7 +652,7 @@ export function CommentCard({
           </Button>
         )}
         {offerGithub ? (
-          <GithubButton target={target} label="Post to GitHub" busy={busy} onClick={postToGithub} />
+          <GithubButton target={target} label="Post to GitHub" busy={busy} onClick={openPostEditor} />
         ) : null}
         {comment.github ? (
           <UrlLink

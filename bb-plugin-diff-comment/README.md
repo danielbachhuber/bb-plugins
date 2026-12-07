@@ -56,7 +56,8 @@ comment reopens and your reply goes to the subthread that answered, which is
 unarchived for it, so the agent still has what it looked up the first time.
 A comment answered in the thread itself, or whose subthread was deleted, gets
 a new subthread instead, which reads the whole exchange. The card shows the
-conversation in order, and **Post to GitHub** posts all of it as one draft.
+conversation in order, and **Post to GitHub** opens it as one draft to edit
+and post, or only the agent's suggestion when it made one.
 
 Under that, the agent uses `bb diff-comment` inside the thread. It needs no
 arguments to find the right comments, because comments belong to the thread
@@ -126,10 +127,14 @@ you submit the review on GitHub, and once posted it shows on the diff as a
 review thread marked **Pending**.
 
 Every local comment's card offers **Post to GitHub**, until it is resolved.
-It posts the comment as a draft, then marks the local comment resolved and
-links to it on GitHub. When the agent has answered the comment, the draft
-holds your question and the answer together, with the answer credited to the
-thread's provider ("**Answer** (from Claude Code):").
+It opens an editor holding the draft, so you can change it before it goes.
+**Add to GitHub review** posts what is in the editor, then marks the local
+comment resolved and links to it on GitHub. The draft starts as your comment.
+When the agent has answered, it holds your question and the answers together,
+each credited to the thread's provider ("**Answer** (from Claude Code):").
+When the agent's latest answer has a `suggestion` block, the draft starts as
+only that block, since the rest of the answer was written to you, not to the
+pull request's author.
 
 GitHub takes a review comment only on a line in the pull request's diff, and
 the line number bb shows is not necessarily GitHub's, because bb's diff can

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exchangeBody, patchLines, reviewTarget, type PullFile } from "./patch";
+import { draftBody, exchangeBody, patchLines, reviewTarget, type PullFile } from "./patch";
 
 const PATCH = [
   "@@ -10,4 +10,5 @@ export function widget() {",
@@ -113,5 +113,45 @@ describe("exchangeBody", () => {
     expect(body).toBe(
       "Why four?\n\n**Answer** (from Codex):\n\nThe gadget needs it.\n\n**Reply:**\n\nWhich gadget?\n\n**Answer** (from Codex):\n\nThe sprocket's.",
     );
+  });
+});
+
+describe("draftBody", () => {
+  const suggestion = "```suggestion\nconst count = 4;\n```";
+
+  it("is the question alone before anyone answers", () => {
+    expect(draftBody("Why four?\n", [], "claude-code")).toBe("Why four?");
+  });
+
+  it("is the whole exchange when the answer has no suggestion", () => {
+    const messages = [{ author: "agent" as const, body: "The gadget needs it." }];
+    expect(draftBody("Why four?", messages, "claude-code")).toBe(
+      exchangeBody("Why four?", messages, "claude-code"),
+    );
+  });
+
+  it("is only the suggestion when the latest answer has one", () => {
+    const messages = [
+      {
+        author: "agent" as const,
+        body: `Here is a rewrite:\n\n${suggestion}\n\nI didn't edit the file, since it isn't your pull request.`,
+      },
+    ];
+    expect(draftBody("Clearer?", messages, "claude-code")).toBe(suggestion);
+  });
+
+  it("keeps every suggestion in the latest answer", () => {
+    const second = "```suggestion\nconst size = 2;\n```";
+    const messages = [{ author: "agent" as const, body: `${suggestion}\n\nAnd:\n\n${second}` }];
+    expect(draftBody("Clearer?", messages, null)).toBe(`${suggestion}\n\n${second}`);
+  });
+
+  it("ignores a suggestion in an earlier answer", () => {
+    const messages = [
+      { author: "agent" as const, body: suggestion },
+      { author: "you" as const, body: "Keep it as it is?" },
+      { author: "agent" as const, body: "Yes, keep it." },
+    ];
+    expect(draftBody("Clearer?", messages, "codex")).toBe(exchangeBody("Clearer?", messages, "codex"));
   });
 });

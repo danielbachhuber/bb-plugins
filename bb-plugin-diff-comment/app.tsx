@@ -204,8 +204,13 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
                 line: comment.line,
                 anchor: comment.anchor,
               }),
-            post: () =>
-              rpc("comments_post_to_github", { threadId: comment.threadId, id: comment.id }).then(
+            draft: () =>
+              rpc<{ body: string }>("comments_github_draft", {
+                threadId: comment.threadId,
+                id: comment.id,
+              }).then(({ body }) => body),
+            post: (body) =>
+              rpc("comments_post_to_github", { threadId: comment.threadId, id: comment.id, body }).then(
                 () => engine?.refresh(),
               ),
           }}

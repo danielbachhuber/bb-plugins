@@ -35,7 +35,7 @@ import {
 import type { Comment, CommentState } from "./comment/types";
 import type { Anchored } from "./comment/anchor";
 import { addDraftComment, editReviewComment, fetchFiles, fetchReview, pullRequestRef } from "./github/fetch";
-import { exchangeBody, reviewTarget, type PullFile } from "./github/patch";
+import { draftBody, reviewTarget, type PullFile } from "./github/patch";
 import { githubPath, type GithubReview } from "./github/threads";
 
 export const rpcContract = defineRpcContract(rpcShape);
@@ -417,20 +417,19 @@ export default async function plugin(bb: BbPluginApi) {
       return { ok: true as const };
     },
 
-    comments_post_to_github: async ({ threadId, id }) => {
+    comments_github_draft: async ({ threadId, id }) => {
+      const comment = (await read(threadId)).find((candidate) => candidate.id === id);
+      if (comment === undefined) throw new Error(`No comment with id ${id}`);
+      const thread = await bb.sdk.threads.get({ threadId });
+      const providerId = (thread as { providerId?: string | null }).providerId ?? null;
+      return { body: draftBody(comment.body, conversation(comment), providerId) };
+    },
+
+    comments_post_to_github: async ({ threadId, id, body }) => {
       const comment = (await read(threadId)).find((candidate) => candidate.id === id);
       if (comment === undefined) throw new Error(`No comment with id ${id}`);
       if (comment.github) throw new Error("This comment is already on GitHub.");
-      const thread = await bb.sdk.threads.get({ threadId });
-      const providerId = (thread as { providerId?: string | null }).providerId ?? null;
-      const url = await post(
-        threadId,
-        comment.path,
-        comment,
-        comment.reply === null
-          ? comment.body
-          : exchangeBody(comment.body, conversation(comment), providerId),
-      );
+      const url = await post(threadId, comment.path, comment, body);
       const now = new Date().toISOString();
       const updated = await mutate(threadId, id, (comments) =>
         comments.map((candidate) =>

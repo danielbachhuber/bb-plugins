@@ -157,7 +157,7 @@ const answered: Comment = {
   updatedAt: new Date(NOW - 3_600_000).toISOString(),
 };
 
-/** Once the agent answers a local question, Post to GitHub shares the question and the answer as one draft review comment. */
+/** Once the agent answers a local question, Post to GitHub opens an editor holding the question and the answer, or only the agent's suggestion when it made one, to edit before it goes to your pending review. */
 export const AnsweredCommentToPost = () => (
   <Frame>
     <CommentCard
@@ -165,7 +165,7 @@ export const AnsweredCommentToPost = () => (
       onSetState={noop}
       onEdit={noop}
       onRemove={noop}
-      github={{ check: checked({ state: "ready", number: 42 }), post: never }}
+      github={{ check: checked({ state: "ready", number: 42 }), draft: async () => QUESTION, post: never }}
     />
   </Frame>
 );
