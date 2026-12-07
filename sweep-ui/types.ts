@@ -93,3 +93,9 @@ export interface Stage {
   /** Tailwind background class for the dot and line. */
   color: string;
 }
+
+/** What a row's body can ask of the list it sits in. */
+export interface BodyControls {
+  /** Opens the row's comments drawer, when it has one, and leaves it open if it already is. */
+  openComments?: () => void;
+}

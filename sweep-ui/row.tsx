@@ -5,7 +5,7 @@ import { cn } from "./lib/cn";
 import { NoteBox, NoteField } from "./note";
 import { IconActions } from "./actions";
 import { Track } from "./track";
-import type { Flag, RunTone, Stage, SweepItem, Tier } from "./types";
+import type { BodyControls, Flag, RunTone, Stage, SweepItem, Tier } from "./types";
 
 export interface SweepLinkProps {
   href: string;
@@ -190,7 +190,7 @@ export interface SweepRowProps {
    * The plugin's own body, drawn under the title line in place of the number
    * line. `line` is true for a one-line Later row, where it is drawn inline.
    */
-  renderBody?: (item: SweepItem, open: boolean, line: boolean) => ReactNode;
+  renderBody?: (item: SweepItem, open: boolean, line: boolean, controls: BodyControls) => ReactNode;
   /** Draws the right-hand column in place of the track; null leaves it out. */
   renderTrack?: (item: SweepItem, line: boolean) => ReactNode;
   /**
@@ -276,7 +276,7 @@ export function SweepRow({
           </span>
           {/* One slot on the right: a held row's note, then a flag, then the first fact, or the flag would never show on a line. */}
           {renderBody ? (
-            <span className="ml-auto flex shrink-0 items-center">{renderBody(item, false, true)}</span>
+            <span className="ml-auto flex shrink-0 items-center">{renderBody(item, false, true, {})}</span>
           ) : item.onHold ? (
             // Up to 60% of the line, so the title is what gives way.
             <span className="ml-auto flex min-w-0 shrink-0 items-center gap-1 text-xs text-muted-foreground" style={{ maxWidth: "60%" }}>
@@ -312,7 +312,9 @@ export function SweepRow({
           <span className="ml-auto shrink-0 text-xs text-muted-foreground">{item.facts[0]}</span>
         ) : null}
       </div>
-      {renderBody(item, open, false)}
+      {renderBody(item, open, false, {
+        openComments: onToggleComments ? () => (commentsOpen ? undefined : onToggleComments()) : undefined,
+      })}
     </>
   ) : (
     <>
@@ -417,7 +419,7 @@ export interface SweepStackLineProps {
   /** Drawn at the right end of the line, such as a timer. */
   trailing?: ReactNode;
   /** The plugin's facts, drawn on the line as for a one-line row. */
-  renderBody?: (item: SweepItem, open: boolean, line: boolean) => ReactNode;
+  renderBody?: (item: SweepItem, open: boolean, line: boolean, controls: BodyControls) => ReactNode;
   threadLine?: ReactNode;
   startThread?: ReactNode;
   onToggleComments?: () => void;
@@ -484,7 +486,7 @@ export function SweepStackLine({
           </span>
         ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-          {renderBody ? renderBody(item, false, true) : null}
+          {renderBody ? renderBody(item, false, true, {}) : null}
           {item.comments ? (
             onToggleComments ? (
               <button

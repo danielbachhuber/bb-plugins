@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { cn } from "./lib/cn";
 import { SweepRow, SweepStackLine, type SweepLinkProps } from "./row";
 import { RUN_COLORS, SummarySquares } from "./summary";
-import type { Run, Stage, SweepItem, SweepStack, Tier } from "./types";
+import type { BodyControls, Run, Stage, SweepItem, SweepStack, Tier } from "./types";
 
 export type { SweepLinkProps };
 
@@ -41,7 +41,7 @@ export interface SweepListProps {
    * one-line Later row it is drawn inline, with `line` true, where the first
    * fact would be. Without it, rows draw their number line.
    */
-  renderBody?: (item: SweepItem, open: boolean, line: boolean) => ReactNode;
+  renderBody?: (item: SweepItem, open: boolean, line: boolean, controls: BodyControls) => ReactNode;
   /**
    * Draws the right-hand column in place of the stage track. Returning null
    * leaves the column out, so the row takes the full width.

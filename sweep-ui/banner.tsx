@@ -29,18 +29,24 @@ export interface StatusBannerProps {
   detail?: ReactNode;
   /** A small control at the right end, such as Dismiss. */
   action?: ReactNode;
+  /** Lines under the status, inside the banner and lined up with its text, such as the comments it names. */
+  below?: ReactNode;
 }
 
-export function StatusBanner({ tone, children, detail, action }: StatusBannerProps) {
+export function StatusBanner({ tone, children, detail, action, below }: StatusBannerProps) {
   const { box, icon, text, detail: detailText } = TONES[tone];
   return (
-    <div data-tone={tone} className={cn("mt-1.5 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs", box)}>
-      <Icon name={icon} className={cn("size-3.5 shrink-0", text)} />
-      <span className={cn("min-w-0 font-medium", text)}>
-        {children}
-        {detail ? <span className={cn("font-normal", detailText)}> · {detail}</span> : null}
-      </span>
-      {action ? <span className={cn("ml-auto shrink-0", text)}>{action}</span> : null}
+    <div data-tone={tone} className={cn("mt-1.5 rounded-md px-2.5 py-1.5 text-xs", box)}>
+      <div className="flex items-center gap-2">
+        <Icon name={icon} className={cn("size-3.5 shrink-0", text)} />
+        <span className={cn("min-w-0 font-medium", text)}>
+          {children}
+          {detail ? <span className={cn("font-normal", detailText)}> · {detail}</span> : null}
+        </span>
+        {action ? <span className={cn("ml-auto shrink-0", text)}>{action}</span> : null}
+      </div>
+      {/* Indented past the icon (size-3.5 plus gap-2), so it lines up with the status. */}
+      {below ? <div className="mt-1 pl-[1.375rem]">{below}</div> : null}
     </div>
   );
 }
