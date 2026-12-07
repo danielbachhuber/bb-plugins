@@ -139,9 +139,14 @@ const rowSchema = z.object({
         path: z.string(),
         line: z.number().nullable(),
         excerpt: z.string(),
+        body: z.string().optional(),
         url: z.string(),
       }),
     )
+    .optional(),
+  /** The written reviews that still count as notes, each as a short excerpt. */
+  reviewNotes: z
+    .array(z.object({ author: z.string(), avatarUrl: z.string(), excerpt: z.string(), body: z.string().optional(), url: z.string() }))
     .optional(),
   /**
    * Where it sits in its stack on GitHub, or null. A row stored before the

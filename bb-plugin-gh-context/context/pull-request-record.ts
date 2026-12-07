@@ -63,6 +63,8 @@ export interface PullRequestMergeability {
 }
 
 export interface PullRequestReview {
+  /** The review's node id, which holds the number its GitHub link uses. */
+  id?: string;
   state: string;
   author: { login: string } | null;
   body?: string | null;
@@ -120,6 +122,7 @@ function login(author: { login?: unknown } | null | undefined): { login: string 
 }
 
 function review(entry: {
+  id?: string;
   state?: string;
   author?: { login?: string } | null;
   body?: string | null;
@@ -127,6 +130,7 @@ function review(entry: {
   comments?: { totalCount?: number } | null;
 }): PullRequestReview {
   return {
+    ...(entry.id ? { id: entry.id } : {}),
     state: entry.state ?? "",
     author: login(entry.author),
     ...(entry.body !== undefined ? { body: entry.body } : {}),
@@ -321,6 +325,7 @@ export function searchHitOf(
     comments: { totalCount: record.comments?.totalCount ?? 0, nodes: record.comments?.comments ?? [] },
     reviews: {
       nodes: (record.reviews?.reviews ?? []).map((entry) => ({
+        ...(entry.id ? { id: entry.id } : {}),
         state: entry.state,
         submittedAt: entry.submittedAt ?? null,
         author: entry.author,

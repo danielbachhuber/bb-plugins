@@ -265,45 +265,112 @@ function FactIcons({ row, item, showRepo, avatarFor }: BodyProps) {
   );
 }
 
-/** How many unanswered comments the row shows before "and N more". */
+/** How many notes and unanswered comments the row shows before "and N more". */
 const COMMENTS_SHOWN = 2;
 
 /** Whether UnansweredComments draws anything for the row. */
 function hasCommentLines(row: Row): boolean {
-  return (row.unansweredComments?.length ?? 0) > 0;
+  return (row.reviewNotes?.length ?? 0) > 0 || (row.unansweredComments?.length ?? 0) > 0;
+}
+
+/** Compact Markdown for a whole comment opened inside the banner. */
+const COMMENT_MARKDOWN_CLASS =
+  "text-xs leading-normal text-foreground [&_:is(p,ul,ol,pre,blockquote,h1,h2,h3,h4,h5,h6,table)]:mb-1.5 [&_:is(p,ul,ol,li,h1,h2,h3,h4,h5,h6,td,th)]:text-xs [&_li]:mb-0 [&>*:last-child]:mb-0";
+
+/**
+ * One line inside the banner: who wrote it, where, and its first sentence or
+ * two, linking to it. Show more opens the whole comment under the line, from
+ * the text the sweep already stored, so it makes no request.
+ */
+function CommentLine({
+  author,
+  avatarUrl,
+  where,
+  title,
+  excerpt,
+  body,
+  url,
+}: {
+  author: string;
+  avatarUrl: string;
+  where: string;
+  title: string;
+  excerpt: string;
+  body?: string;
+  url: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const full = body?.trim() ?? "";
+  return (
+    <li className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="shrink-0" title={author}>
+          <Avatar login={author} avatarUrl={avatarUrl} />
+        </span>
+        <UrlLink href={url} className="group flex min-w-0 items-baseline gap-1.5" title={title}>
+          <span className="shrink-0 font-mono text-muted-foreground group-hover:underline">{where}</span>
+          {open ? null : <span className="min-w-0 truncate text-foreground">{excerpt}</span>}
+        </UrlLink>
+        {full ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            className="shrink-0 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? "Show less" : "Show more"}
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <div className="ml-[24px] min-w-0">
+          <Markdown content={full} className={COMMENT_MARKDOWN_CLASS} />
+        </div>
+      ) : null}
+    </li>
+  );
 }
 
 /**
- * Each unanswered inline comment, one line apiece inside the banner: who left
- * it, where, its first sentence or two, linking to it on GitHub. Past two, a
- * last line opens the comments drawer. Nothing for a row with none.
+ * Each reviewer's notes, then each unanswered inline comment, one line apiece
+ * inside the banner: who wrote it, where (`review` for notes in a review's
+ * body), its first sentence or two, linking to it on GitHub. Past two lines,
+ * a last one opens the comments drawer. Nothing for a row with neither.
  */
 export function UnansweredComments({ row, onMore }: { row: Row; onMore?: () => void }) {
-  const comments = row.unansweredComments ?? [];
-  if (comments.length === 0) return null;
-  const shown = comments.slice(0, COMMENTS_SHOWN);
-  const more = Math.max(unansweredThreads(row), comments.length) - shown.length;
+  const notes = (row.reviewNotes ?? []).map((note) => ({
+    key: `review:${note.author}`,
+    author: note.author,
+    avatarUrl: note.avatarUrl,
+    where: "review",
+    title: `${note.author}'s review`,
+    excerpt: note.excerpt,
+    body: note.body,
+    url: note.url,
+  }));
+  const comments = (row.unansweredComments ?? []).map((comment) => {
+    const file = comment.path.split("/").pop() || comment.path;
+    return {
+      key: comment.url,
+      author: comment.author,
+      avatarUrl: comment.avatarUrl,
+      where: comment.line === null ? file : `${file}:${comment.line}`,
+      title: `${comment.author} on ${comment.path}${comment.line === null ? "" : `:${comment.line}`}`,
+      excerpt: comment.excerpt,
+      body: comment.body,
+      url: comment.url,
+    };
+  });
+  const lines = [...notes, ...comments];
+  if (lines.length === 0) return null;
+  const shown = lines.slice(0, COMMENTS_SHOWN);
+  const total = notes.length + Math.max(unansweredThreads(row), comments.length);
+  const more = total - shown.length;
   return (
     <ul data-part="unanswered" aria-label="Unanswered comments" className="flex flex-col gap-1 text-xs">
-      {shown.map((comment) => {
-        const file = comment.path.split("/").pop() || comment.path;
-        const where = comment.line === null ? file : `${file}:${comment.line}`;
-        return (
-          <li key={comment.url} className="flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0" title={comment.author}>
-              <Avatar login={comment.author} avatarUrl={comment.avatarUrl} />
-            </span>
-            <UrlLink
-              href={comment.url}
-              className="group flex min-w-0 items-baseline gap-1.5"
-              title={`${comment.author} on ${comment.path}${comment.line === null ? "" : `:${comment.line}`}`}
-            >
-              <span className="shrink-0 font-mono text-muted-foreground group-hover:underline">{where}</span>
-              <span className="min-w-0 truncate text-foreground">{comment.excerpt}</span>
-            </UrlLink>
-          </li>
-        );
-      })}
+      {shown.map(({ key, ...line }) => (
+        <CommentLine key={key} {...line} />
+      ))}
       {more > 0 ? (
         <li>
           <button

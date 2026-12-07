@@ -1,4 +1,4 @@
-import { reviewNotes } from "./classify.js";
+import { plainText, reviewDatabaseId, reviewNoteExcerpts, reviewNotes } from "./classify.js";
 import { describe, expect, it } from "vitest";
 import {
   classify,
@@ -609,5 +609,74 @@ describe("classifyOne row details", () => {
     expect(row.additions).toBeUndefined();
     expect(row.deletions).toBeUndefined();
     expect(row.baseRefName).toBeUndefined();
+  });
+});
+
+describe("reviewNoteExcerpts", () => {
+  const pr = (reviews: unknown[]) =>
+    ({ author: { login: "octocat" }, url: "https://github.com/acme/widgets/pull/42", reviews, latestReviews: reviews }) as never;
+
+  it("keeps each counted note as its first sentence or two, linking to the review", () => {
+    expect(
+      reviewNoteExcerpts(
+        pr([
+          {
+            id: "PRR_kwDNMDnOAAEJMg",
+            state: "APPROVED",
+            author: { login: "hubber" },
+            body: "This needs a rebase onto `main` first. The [fixture](https://example.com) drops a field.\n\nAlso, could the title say **widgets**?",
+          },
+        ]),
+      ),
+    ).toEqual([
+      {
+        author: "hubber",
+        avatarUrl: "https://github.com/hubber.png?size=40",
+        excerpt: "This needs a rebase onto main first. The fixture drops a field.",
+        body: "This needs a rebase onto `main` first. The [fixture](https://example.com) drops a field.\n\nAlso, could the title say **widgets**?",
+        url: "https://github.com/acme/widgets/pull/42#pullrequestreview-67890",
+      },
+    ]);
+  });
+
+  it("leaves out notes a later empty approval signed off", () => {
+    expect(
+      reviewNoteExcerpts(
+        pr([
+          { state: "APPROVED", author: { login: "hubber" }, body: "One thing first." },
+          { state: "APPROVED", author: { login: "hubber" }, body: "" },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("links to the pull request when the review id can't be read", () => {
+    expect(
+      reviewNoteExcerpts(pr([{ id: "MDE3OlB1bGxSZXF1ZXN0UmV2aWV3MQ==", state: "COMMENTED", author: { login: "hubber" }, body: "Hm." }]))[0]?.url,
+    ).toBe("https://github.com/acme/widgets/pull/42");
+  });
+});
+
+describe("reviewDatabaseId", () => {
+  it("reads the number from a review node id", () => {
+    expect(reviewDatabaseId("PRR_kwDNMDnOAAEJMg")).toBe(67890);
+  });
+
+  it("is null for an id in another form", () => {
+    expect(reviewDatabaseId("PR_kwDNMDnOAAEJMg")).toBeNull();
+    expect(reviewDatabaseId("PRR_!!")).toBeNull();
+    expect(reviewDatabaseId("PRR_AA")).toBeNull();
+  });
+});
+
+describe("plainText", () => {
+  it("drops code ticks, link targets, emphasis, and quote marks", () => {
+    expect(plainText("> Use `listByAuthor` per [the docs](https://example.com), **please**.")).toBe(
+      "Use listByAuthor per the docs, please.",
+    );
+  });
+
+  it("ends a sentence at a paragraph break with no stop", () => {
+    expect(plainText("Two nits, nothing blocking\n\nOn the docs")).toBe("Two nits, nothing blocking.\n\nOn the docs");
   });
 });

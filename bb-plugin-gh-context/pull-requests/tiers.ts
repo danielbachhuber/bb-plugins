@@ -1,7 +1,7 @@
 import type { StackPosition } from "@danielb/gh-shared/gh";
 import type { CheckEntry } from "@danielb/gh-shared/gh";
 import type { Flag, Run } from "sweep-ui/types";
-import type { UnansweredComment } from "./types.js";
+import type { ReviewNote, UnansweredComment } from "./types.js";
 import { DISPLAY_SECTIONS, hasOnlyPassiveFlags, sectionForRow } from "./actions.js";
 
 /**
@@ -44,6 +44,8 @@ export interface ListedPr {
   inlineComments?: number;
   /** The unanswered threads, each as a short excerpt. */
   unansweredComments?: UnansweredComment[];
+  /** The written reviews that still count as notes, each as a short excerpt. */
+  reviewNotes?: ReviewNote[];
   stack?: StackPosition | null;
   notedBy: string[];
   canSpawn: boolean;

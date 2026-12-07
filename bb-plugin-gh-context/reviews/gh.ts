@@ -65,7 +65,7 @@ query($q: String!, $limit: Int!) {
         closingIssuesReferences(first: 10) { nodes { number repository { name owner { login } } } }
         comments(last: 100) { totalCount nodes { author { login } createdAt } }
         reviews(last: 100) {
-          nodes { state submittedAt body author { login } comments { totalCount } }
+          nodes { id state submittedAt body author { login } comments { totalCount } }
         }
         latestReviews(first: 100) {
           nodes { state submittedAt body author { login } }

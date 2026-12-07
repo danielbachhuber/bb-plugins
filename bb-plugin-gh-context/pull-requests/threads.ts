@@ -71,8 +71,8 @@ query($ids: [ID!]!) {
           path
           line
           originalLine
-          first: comments(first: 1) { nodes { author { login avatarUrl } bodyText url } }
-          comments(last: 1) { totalCount nodes { author { login avatarUrl } bodyText url } }
+          first: comments(first: 1) { nodes { author { login avatarUrl } body bodyText url } }
+          comments(last: 1) { totalCount nodes { author { login avatarUrl } body bodyText url } }
         }
       }
     }
@@ -89,6 +89,7 @@ export function threadKey(repo: string, number: number): string {
 
 interface RawComment {
   author?: { login?: string; avatarUrl?: string } | null;
+  body?: string;
   bodyText?: string;
   url?: string;
 }
@@ -147,6 +148,7 @@ export function parseThreadCounts(raw: string): Map<string, ThreadCounts> {
             path: thread.path ?? "",
             line: thread.line ?? thread.originalLine ?? null,
             excerpt: excerptOf(shown.bodyText ?? ""),
+            ...(shown.body ? { body: shown.body } : {}),
             url: shown.url,
           });
         }

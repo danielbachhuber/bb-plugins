@@ -174,6 +174,32 @@ describe("panel", () => {
       await waitFor(() => expect(listFeedback).toHaveBeenCalled());
     });
 
+    it("shows a reviewer's notes first, as review, and counts them toward and N more", async () => {
+      const note = {
+        author: "octocat",
+        avatarUrl: "https://avatars.example/octocat",
+        excerpt: "This needs a rebase first.",
+        url: "https://github.com/acme/widgets/pull/42#pullrequestreview-7",
+      };
+      const slot = render(listing({ rows: [approved(2, { notedBy: ["octocat"], reviewNotes: [note] })] }));
+      const row = await rowFor(slot, /Add the widget endpoint/);
+      const link = within(row).getByRole("link", { name: /^review/ });
+      expect(link).toHaveAttribute("href", note.url);
+      expect(link).toHaveTextContent("This needs a rebase first.");
+      expect(within(row).getAllByRole("link", { name: /file-\d\.ts/ })).toHaveLength(1);
+      expect(within(row).getByRole("button", { name: "and 1 more" })).toBeInTheDocument();
+    });
+
+    it("opens the whole comment from Show more, and closes it again", async () => {
+      const long = { ...comment(1), body: "Question number 1?\n\nSecond paragraph with the detail." };
+      const slot = render(listing({ rows: [approved(1, { unansweredComments: [long] })] }));
+      const row = await rowFor(slot, /Add the widget endpoint/);
+      expect(within(row).queryByText(/Second paragraph with the detail/)).toBeNull();
+      fireEvent.click(within(row).getByRole("button", { name: "Show more" }));
+      expect(await within(row).findByText(/Second paragraph with the detail/)).toBeInTheDocument();
+      fireEvent.click(within(row).getByRole("button", { name: "Show less" }));
+      expect(within(row).queryByText(/Second paragraph with the detail/)).toBeNull();
+    });
   });
 
   it("registers one list panel", () => {

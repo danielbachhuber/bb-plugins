@@ -837,10 +837,32 @@ function unanswered(n: number, author: string, path: string, line: number | null
   };
 }
 
-/** Approved and green, with a question on one line, and one with four unanswered comments behind a conflict. */
+/**
+ * Approved and green, with a question on one line; one approved with notes in
+ * the review behind a conflict; and one with four unanswered comments behind
+ * a conflict.
+ */
 const withQuestions: Listing = {
   ...baseline,
   rows: [
+    row({
+      number: 538,
+      title: "Page the gadget history by offset and limit",
+      flags: ["conflict"],
+      approvedBy: ["octocat"],
+      commentedBy: ["octocat"],
+      notedBy: ["octocat"],
+      reviewNotes: [
+        {
+          author: "octocat",
+          avatarUrl: avatarFor("octocat"),
+          excerpt: "This needs a rebase onto main before it merges. Main renamed listGadgets to findGadgets.",
+          url: "https://github.com/acme/widgets/pull/538#pullrequestreview-1",
+        },
+      ],
+      commentsCount: 1,
+      updatedAt: now - 4 * HOUR,
+    }),
     row({
       number: 540,
       title: "Send the widget digest email from every region",
@@ -875,18 +897,19 @@ const withQuestions: Listing = {
 };
 
 /**
- * Each unanswered inline comment gets a line inside the banner: who left it,
- * the file and line, and its first sentence or two, linking to it on GitHub.
- * An approved pull request with one waits in Need you until you reply or
- * resolve the thread. Past two comments, "and N more" opens the comments
- * drawer.
+ * Each reviewer's notes, then each unanswered inline comment, get a line
+ * inside the banner: who wrote it, where (review for notes written in the
+ * review itself), and its first sentence or two, linking to it on GitHub.
+ * An approved pull request with an unanswered comment waits in Need you until
+ * you reply or resolve the thread. Past two lines, "and N more" opens the
+ * comments drawer.
  */
 export function UnansweredComments() {
   return (
     <StoryCard>
       <StoryRow
         label="Unanswered comments"
-        hint="An approved row held in Need you by one question, and a conflicted row with four comments."
+        hint="An approved row held in Need you by one question, a conflicted row approved with notes, and a conflicted row with four comments."
       >
         <Frame listing={withQuestions} />
       </StoryRow>

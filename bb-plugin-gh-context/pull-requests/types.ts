@@ -39,6 +39,20 @@ export interface UnansweredComment {
   line: number | null;
   /** The first sentence or two, as plain text. */
   excerpt: string;
+  /** The whole comment, as the Markdown it was written in. */
+  body?: string;
+  url: string;
+}
+
+/** A reviewer's written review, as the row shows it. */
+export interface ReviewNote {
+  author: string;
+  avatarUrl: string;
+  /** The first sentence or two, as plain text. */
+  excerpt: string;
+  /** The whole review body, as the Markdown it was written in. */
+  body?: string;
+  /** The review on GitHub, or the pull request when its id can't be read. */
   url: string;
 }
 
@@ -92,6 +106,11 @@ export interface ClassifiedRow {
    * a row stored before the sweep read them.
    */
   unansweredComments?: UnansweredComment[];
+  /**
+   * The written reviews that still count as notes, one per reviewer in
+   * `notedBy`, each as a short excerpt.
+   */
+  reviewNotes?: ReviewNote[];
   /**
    * Where it sits in its stack on GitHub, or null when it is in none. Absent on a row stored before the sweep read it.
    */
@@ -164,6 +183,8 @@ export interface RawPullRequest {
     submittedAt?: string | null;
   }>;
   reviews: Array<{
+    /** The review's node id, which holds the number its GitHub link uses. */
+    id?: string;
     state: string;
     author?: { login: string } | null;
     body?: string | null;

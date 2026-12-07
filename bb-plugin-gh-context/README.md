@@ -31,10 +31,13 @@ conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
 The rows sit in sections, newest first within each: **Ready to merge**,
 **Working**, and **Need you** on the left, and **Waiting** and **Drafts**
 beside them, or below them when the page is narrower than 72rem.
-Each unanswered inline review comment gets its own line inside the row's
-banner: the reviewer's avatar, the file and line, and the comment's first
-sentence or two, linking to it on GitHub. Past two, **and N more** opens the
-comments drawer. An approved, green pull request with an unanswered comment
+Each reviewer's notes, then each unanswered inline review comment, get a
+line inside the row's banner: the reviewer's avatar, the file and line (or
+`review` for notes written in the review itself), and the first sentence or
+two, linking to it on GitHub. **Show more** opens the whole comment under
+its line, from the text the sweep already stored. A note stops showing once you reply or the
+reviewer approves again without writing anything. Past two lines, **and N
+more** opens the comments drawer. An approved, green pull request with an unanswered comment
 waits in Need you, reading "Approved · answer 1 comment before merging",
 until you reply or resolve the thread.
 A stacked pull request stays in Waiting until every open one below it is

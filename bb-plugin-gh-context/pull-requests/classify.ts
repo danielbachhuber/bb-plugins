@@ -6,7 +6,9 @@ import {
   type ClassifiedRow,
   type Flag,
   type RawPullRequest,
+  type ReviewNote,
 } from "./types.js";
+import { excerptOf } from "./threads.js";
 
 // Re-exported so this plugin's own modules keep importing from one place.
 export { checkEntries, failingCheckNames, isBotLogin };
@@ -68,6 +70,11 @@ function commenters(pr: RawPullRequest): string[] {
  * the flag permanent.
  */
 export function reviewNotes(pr: RawPullRequest): string[] {
+  return notedReviews(pr).map((entry) => entry.author?.login ?? "");
+}
+
+/** The latest written review of each reviewer whose notes still count, as `reviewNotes` decides. */
+function notedReviews(pr: RawPullRequest): RawPullRequest["reviews"] {
   const authorLogin = pr.author?.login ?? null;
   // The full history, not `latestReviews`. That field keeps only the most
   // recent review per reviewer, and on #5886 a reviewer approved with 189
@@ -82,7 +89,7 @@ export function reviewNotes(pr: RawPullRequest): string[] {
   //
   // And a note the author has replied to since, in a comment or a review
   // thread, has been read and answered, so it no longer counts.
-  const noted = new Map<string, string | null | undefined>();
+  const noted = new Map<string, RawPullRequest["reviews"][number]>();
   for (const entry of pr.reviews) {
     const login = entry.author?.login;
     if (!login || login === authorLogin) continue;
@@ -91,9 +98,74 @@ export function reviewNotes(pr: RawPullRequest): string[] {
       if (entry.state.toUpperCase() === "APPROVED") noted.delete(login);
       continue;
     }
-    noted.set(login, entry.submittedAt);
+    noted.set(login, entry);
   }
-  return [...noted].filter(([, at]) => !answeredSince(pr, at)).map(([login]) => login);
+  return [...noted.values()].filter((entry) => !answeredSince(pr, entry.submittedAt));
+}
+
+/**
+ * The notes `reviewNotes` counts, each as its first sentence or two, linking
+ * to the review. They come from the review bodies the sweep already holds, so
+ * showing them costs no request.
+ */
+export function reviewNoteExcerpts(pr: RawPullRequest): ReviewNote[] {
+  return notedReviews(pr).map((entry) => {
+    const login = entry.author?.login ?? "";
+    const id = entry.id ? reviewDatabaseId(entry.id) : null;
+    return {
+      author: login,
+      avatarUrl: `https://github.com/${encodeURIComponent(login)}.png?size=40`,
+      excerpt: excerptOf(plainText(entry.body ?? "")),
+      body: entry.body ?? "",
+      url: id === null ? pr.url : `${pr.url}#pullrequestreview-${id}`,
+    };
+  });
+}
+
+/** Markdown as the words a reader sees: no code ticks, link targets, emphasis, or quote and heading marks. */
+export function plainText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/^\s{0,3}(?:>+|#{1,6}|[-*+]|\d+[.)])\s+/gm, "")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    // A paragraph that ends without a stop still ends a sentence.
+    .replace(/([^.!?:\s])[ \t]*\n\s*\n/g, "$1.\n\n");
+}
+
+/**
+ * The number GitHub links a review by (`#pullrequestreview-<n>`), read from
+ * its node id. `gh` gives only the node id, such as `PRR_kwDO…`, whose tail is
+ * a MessagePack array ending in that number. Null for an id in another form.
+ */
+export function reviewDatabaseId(nodeId: string): number | null {
+  const match = /^PRR_([A-Za-z0-9_-]+)$/.exec(nodeId);
+  if (!match) return null;
+  let bytes: Uint8Array;
+  try {
+    const base64 = match[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    bytes = Uint8Array.from(atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  const head = bytes[0];
+  if (head === undefined || (head & 0xf0) !== 0x90) return null;
+  let at = 1;
+  let last: number | null = null;
+  for (let index = 0; index < (head & 0x0f); index += 1) {
+    const marker = bytes[at];
+    if (marker === undefined) return null;
+    const width = marker <= 0x7f ? 0 : marker === 0xcc ? 1 : marker === 0xcd ? 2 : marker === 0xce ? 4 : marker === 0xcf ? 8 : -1;
+    if (width < 0 || at + width >= bytes.length) return null;
+    let value = width === 0 ? marker : 0;
+    for (let offset = 1; offset <= width; offset += 1) value = value * 256 + bytes[at + offset]!;
+    last = value;
+    at += 1 + width;
+  }
+  return last !== null && Number.isSafeInteger(last) ? last : null;
 }
 
 /**
@@ -268,6 +340,7 @@ export function classifyOne(
     approvedBy,
     commentedBy: commenters(pr),
     notedBy: reviewNotes(pr),
+    reviewNotes: reviewNoteExcerpts(pr),
     waitingOn: requestedReviewers(pr),
     lastCommentBy: lastCommentBy(pr),
     unresolvedThreads: 0,
