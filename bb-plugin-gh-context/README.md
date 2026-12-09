@@ -48,14 +48,7 @@ request there that conflicts with its base. The ones left ticked go to one
 thread, which follows the packaged `resolve-pr-conflicts` skill: it merges
 the base in, or rebases a stacked pull request, and shows you each
 resolution, through Impromptu UI when it is installed, before pushing
-anything. **Batch**, on Ready to merge's heading, opens a list of every pull
-request there, in the order one thread will take them, bottom of each stack
-first. Under the list is bb's composer with `merge-after-ci-completes`
-picked, which merges each pull request in turn and waits for CI on the next
-before merging it. Type / for any other skill. A stack in Ready to merge has
-**Merge stack** on its header, or **Partial merge** when only its bottom pull
-requests are ready, which opens Batch on those. Neither makes a GitHub call:
-both read the list the page already has. **Start thread** opens bb's composer with the skills those flags call for and
+anything. **Start thread** opens bb's composer with the skills those flags call for and
 runs the thread on the pull request's own branch.
 
 ### Review requests, ordered Now, Next, and Later
