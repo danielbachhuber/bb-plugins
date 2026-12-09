@@ -550,8 +550,12 @@ export interface ReviewListViewProps {
   threadStatus?: (threadId: string | null) => ThreadStatus | null;
 }
 
-/** The runs drawn in the right-hand column: requests put off until later. */
-const SIDE_RUNS = ["snoozed"];
+/**
+ * The runs drawn in the right-hand column: requests not yet waiting too long,
+ * drafts, and requests put off until later. The left column keeps what is on
+ * you now.
+ */
+const SIDE_RUNS = ["to-review", "drafts", "snoozed"];
 
 export function ReviewListView({
   listing,
