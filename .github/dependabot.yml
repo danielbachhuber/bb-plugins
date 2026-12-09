@@ -22,6 +22,10 @@ updates:
       # plugin's pin follows the version bb runs, as `bb plugin types` sets
       # it. A bump here would type the plugins against a version bb lacks.
       - dependency-name: "@pierre/diffs"
+      # `bb plugin build` swaps tailwind-merge for bb's own copy too, and bb's
+      # plugin starter files write the pin. Each plugin keeps it as
+      # `bb plugin types` sets it, so a bump here only moves it away from bb's.
+      - dependency-name: "tailwind-merge"
       # @testing-library/jest-dom's matcher types do not merge with Vitest 5's,
       # which fails bb-plugin-super-diff-v1's typecheck. Lift this once jest-dom
       # ships a fix: https://github.com/danielbachhuber/bb-plugins/issues/74
