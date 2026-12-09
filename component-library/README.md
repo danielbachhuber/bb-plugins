@@ -15,6 +15,7 @@ what not to do with it.
 | [Sidebar count](#sidebar-count) | `@danielbachhuber/bb-plugin-component-library/sidebar-count` | The counts beside a page's name in bb's sidebar: urgent rows in a red circle, optionally rows due soon in amber beside it as one pill, then the total; or rows past a warning in amber and past an error in red |
 | [Nav badge](#nav-badge) | `@danielbachhuber/bb-plugin-component-library/nav-badge` | The badge on a page's icon in bb's navigation: urgent rows as a red count, or else rows due soon as an amber one, in the same red as Sidebar count, plus a rail strip that shows both counts |
 | [Segmented](#segmented) | `@danielbachhuber/bb-plugin-component-library/segmented` | A row of choices, one always on, and a toggle form for a filter that can be off |
+| [Split columns](#split-columns) | `@danielbachhuber/bb-plugin-component-library/split-columns` | Two columns side by side with a handle between them that drags to change their widths, kept between opens |
 | [Calendar](#calendar) | `@danielbachhuber/bb-plugin-component-library/calendar` | A month grid, drawn the way bb draws one, for picking a day or a range |
 | [Date range](#date-range) | `@danielbachhuber/bb-plugin-component-library/date-range` | A button that opens two months of calendar to pick a span of days |
 | [Top bar](#top-bar) | `@danielbachhuber/bb-plugin-component-library/top-bar` | A page's counts as a button in bb's top bar on every page, and the slot that puts it there, at the top left just after the sidebar toggle |
@@ -249,6 +250,23 @@ Rows past the warning go in an amber circle, then rows past the error in a
 red one, the same red as `SidebarCount`'s urgent circle. A row counts in one
 circle only, the higher. Each circle is left out at zero, and nothing is
 drawn when both are. Tokenomics uses it.
+
+## Split columns
+
+```tsx
+import { SplitColumns } from "@danielbachhuber/bb-plugin-component-library/split-columns";
+
+<SplitColumns storageKey="bb-plugin-acme:split" left={<NeedsYou />} right={<Waiting />} />
+```
+
+Two columns with a handle in the gap between them. Dragging the handle sets
+the left column's share of the width, from a quarter to three quarters, and
+double-clicking it puts back `defaultFraction` (0.6). The arrow keys move it
+2% at a time, or 10% with Shift. The share is kept in `localStorage` under
+`storageKey`, so name the key for the plugin. Where the container is
+narrower than 72rem, the right column moves under the left one and the
+handle goes away. Pass `null` for either column and the other takes the
+whole width, with no handle.
 
 ## Segmented
 

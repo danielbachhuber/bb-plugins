@@ -41,6 +41,7 @@
     "./parse-day": "./day-menu/parse-day.ts",
     "./segmented": "./segmented/segmented.tsx",
     "./sidebar-count": "./sidebar-count/sidebar-count.tsx",
+    "./split-columns": "./split-columns/split-columns.tsx",
     "./stack-menu": "./stack-menu/stack-menu.tsx",
     "./start-thread": "./start-thread/start-thread.tsx",
     "./sync-status": "./sync-status/sync-status.tsx",

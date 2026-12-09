@@ -3,6 +3,7 @@
 // narrow the list to one run.
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 
+import { SplitColumns } from "@danielbachhuber/bb-plugin-component-library/split-columns";
 import { Icon } from "./icons";
 import { cn } from "./lib/cn";
 import { SweepRow, SweepStackLine, type SweepLinkProps } from "./row";
@@ -89,6 +90,11 @@ export interface SweepListProps {
   sideRuns?: readonly string[];
   /** Drawn at the right end of a run's heading, with `sideRuns` only, such as a button acting on the run's rows. */
   renderSectionAction?: (run: Run, rows: SweepItem[]) => ReactNode;
+  /**
+   * With `sideRuns`, where the dragged width of the two columns is kept, such
+   * as `bb-plugin-gh-context:reviews:split`.
+   */
+  splitKey?: string;
 }
 
 const TIERS: Tier[] = ["now", "next", "later"];
@@ -116,6 +122,7 @@ export function SweepList({
   summaryAction,
   sideRuns,
   renderSectionAction,
+  splitKey,
 }: SweepListProps) {
   const [filter, setFilter] = useState<string | null>(null);
   // Rows opened or closed by hand. Open state lives only as long as the panel.
@@ -264,17 +271,13 @@ export function SweepList({
     const wide = groups.filter((group) => !sideRuns.includes(group.run.id));
     const side = groups.filter((group) => sideRuns.includes(group.run.id));
     return (
-      <div className="@container space-y-3">
+      <div className="space-y-3">
         {summary}
-        <div className="flex flex-col gap-5 @6xl:flex-row @6xl:items-start">
-          {/* Either column fills the width when the other has nothing to show. */}
-          {wide.length ? (
-            <div className={cn("min-w-0 flex-1 space-y-5", side.length && "@6xl:basis-3/5")}>{wide.map(section)}</div>
-          ) : null}
-          {side.length ? (
-            <div className={cn("min-w-0 flex-1 space-y-5", wide.length && "@6xl:basis-2/5")}>{side.map(section)}</div>
-          ) : null}
-        </div>
+        <SplitColumns
+          storageKey={splitKey}
+          left={wide.length ? <div className="space-y-5">{wide.map(section)}</div> : null}
+          right={side.length ? <div className="space-y-5">{side.map(section)}</div> : null}
+        />
       </div>
     );
   }

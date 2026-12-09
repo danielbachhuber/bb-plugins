@@ -855,6 +855,7 @@ export function PrListView({
               // waiting on someone else to the right.
               order="given"
               sideRuns={SIDE_RUNS}
+              splitKey="bb-plugin-gh-context:pull-requests:split"
               renderSectionAction={(run) =>
                 run.id === "needs-you" && onResolveConflicts && conflicted.length ? (
                   <ResolveConflictsButton rows={conflicted} showRepo={showRepo} onStart={onResolveConflicts} />

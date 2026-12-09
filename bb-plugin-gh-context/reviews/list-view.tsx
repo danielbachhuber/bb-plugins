@@ -656,6 +656,7 @@ export function ReviewListView({
               collapsible="later"
               order="given"
               sideRuns={SIDE_RUNS}
+              splitKey="bb-plugin-gh-context:reviews:split"
               summaryAction={
                 onBatch ? <BatchButton count={listing.rows.filter(canBatch).length} onBatch={onBatch} /> : undefined
               }

@@ -31,6 +31,8 @@ conflict, failing CI, reviewer feedback, no reviewer, or ready to merge.
 The rows sit in sections, newest first within each: **Ready to merge**,
 **Working**, and **Need you** on the left, and **Waiting** and **Drafts**
 beside them, or below them when the page is narrower than 72rem.
+Drag the gap between the two columns to change their widths. Each page
+keeps its own widths, and double-clicking the gap puts them back.
 Each reviewer's notes, then each unanswered inline review comment, get a
 line inside the row's banner: the reviewer's avatar, the file and line (or
 `review` for notes written in the review itself), and the first sentence or
