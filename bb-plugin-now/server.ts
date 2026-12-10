@@ -5,6 +5,8 @@ import { acceptProposal, fetchInviteStates, reply as replyToInvite } from "./cal
 import { createGhRunner, fetchStates, mergePullRequest, postComment, type GhRunner } from "./github/gh.js";
 import { emailThread, githubComment } from "./gmail/body.js";
 import { createGwsRunner, runJson, type GwsRunner } from "./gmail/gws.js";
+import { applySnoozes, canSnoozeTo, dueSnoozes, SNOOZE_LABEL, wakeAt } from "./gmail/snooze.js";
+import { createSnoozeStore } from "./gmail/snooze-store.js";
 import { DEFAULT_MAX_THREADS, DEFAULT_QUERY, gmailSource, rememberedAccount } from "./gmail/source.js";
 import { nowCli } from "./now/cli.js";
 import { PRIORITIES_CHANNEL, rpcContract, SYNC_CHANNEL } from "./now/contract.js";
@@ -122,6 +124,7 @@ export function createPlugin(deps: PluginDeps = {}) {
     bb.storage.migrate(db, MIGRATIONS);
     const store = createStore(db as never);
     const priorities = createPriorityStore(db as never);
+    const snoozes = createSnoozeStore(db as never);
 
     // Every call to Todoist, Gmail, Calendar, and GitHub, for the sync status.
     const callLog = createCallLog(() => now().getTime());
@@ -207,10 +210,21 @@ export function createPlugin(deps: PluginDeps = {}) {
         changesDuringSync = changes;
         const synced = callLog.startSync();
         try {
+          await wakeSnoozes();
           const loaded = await loadSources(await sources(), now(), (source, message) => {
             bb.log.warn(`Could not load ${source.name}: ${message}`);
           });
-          store.replace(keepFailedSources(store.read(), loaded));
+          const snoozed = applySnoozes(loaded, snoozes.all(), now());
+          if (snoozed.replied.length > 0) {
+            snoozes.remove(snoozed.replied);
+            bb.log.info(`A reply ended the snooze of ${snoozed.replied.length} thread(s)`);
+            // The reply put them back in the inbox; the label only says they are away.
+            await modifyThreads(snoozed.replied, { removeLabelIds: [await snoozeLabelId()] }).catch((error) => {
+              bb.log.warn(`Could not take the snooze label off: ${messageOf(error)}`);
+            });
+          }
+          snoozes.remove(snoozed.forget);
+          store.replace(keepFailedSources(store.read(), snoozed.list));
           for (const change of changes) {
             if ("removed" in change) store.removeItem(change.removed);
             else if ("updated" in change) {
@@ -243,9 +257,10 @@ export function createPlugin(deps: PluginDeps = {}) {
      * In memory only: an undo is for the moment after the click, and a
      * restart ends that moment.
      */
-    const undoable = new Map<string, { item: Item; action: "archive" | "complete" | "read"; position: number }>();
+    type UndoAction = "archive" | "snooze" | "complete" | "read";
+    const undoable = new Map<string, { item: Item; action: UndoAction; position: number }>();
     const UNDO_LIMIT = 50;
-    function remember(item: Item, action: "archive" | "complete" | "read") {
+    function remember(item: Item, action: UndoAction) {
       undoable.delete(item.id);
       undoable.set(item.id, { item, action, position: store.positionOf(item.id) });
       if (undoable.size > UNDO_LIMIT) undoable.delete(undoable.keys().next().value!);
@@ -256,15 +271,76 @@ export function createPlugin(deps: PluginDeps = {}) {
       return todoistApiToken ? createTodoistApi({ token: todoistApiToken, fetch: todoistFetch }) : null;
     }
 
-    async function modifyThreads(threadIds: readonly string[], labels: { addLabelIds: string[] } | { removeLabelIds: string[] }) {
+    async function gwsRun(): Promise<GwsRunner> {
       const { gwsPath } = await settings.get();
-      const { run } = gwsFor(gwsPath.trim() || "gws");
+      return gwsFor(gwsPath.trim() || "gws").run;
+    }
+
+    async function modifyThreads(threadIds: readonly string[], labels: { addLabelIds?: string[]; removeLabelIds?: string[] }) {
+      const run = await gwsRun();
       for (const threadId of threadIds) {
         await runJson(run, [
           "gmail", "users", "threads", "modify",
           "--params", JSON.stringify({ userId: "me", id: threadId }),
           "--json", JSON.stringify(labels),
         ]);
+      }
+    }
+
+    /**
+     * The id of the label a snoozed thread carries, found by name or made the
+     * first time, then remembered until the server restarts. One or two calls.
+     */
+    let snoozeLabel: Promise<string> | null = null;
+    function snoozeLabelId(): Promise<string> {
+      snoozeLabel ??= (async () => {
+        const run = await gwsRun();
+        const listed = await runJson<{ labels?: Array<{ id?: unknown; name?: unknown }> }>(run, [
+          "gmail", "users", "labels", "list", "--params", JSON.stringify({ userId: "me" }),
+        ]);
+        const found = listed.labels?.find((label) => label.name === SNOOZE_LABEL)?.id;
+        if (typeof found === "string") return found;
+        const made = await runJson<{ id?: unknown }>(run, [
+          "gmail", "users", "labels", "create",
+          "--params", JSON.stringify({ userId: "me" }),
+          "--json", JSON.stringify({ name: SNOOZE_LABEL, labelListVisibility: "labelShow", messageListVisibility: "show" }),
+        ]);
+        if (typeof made.id !== "string") throw new Error(`Gmail did not return the "${SNOOZE_LABEL}" label's id.`);
+        bb.log.info(`Made the Gmail label "${SNOOZE_LABEL}"`);
+        return made.id;
+      })();
+      // A failure is not remembered, so the next snooze asks again.
+      snoozeLabel.catch(() => {
+        snoozeLabel = null;
+      });
+      return snoozeLabel;
+    }
+
+    /**
+     * Puts each snoozed thread whose time has come back in the inbox, unread,
+     * one call per thread. A thread that fails stays snoozed for the next
+     * sync, unless Gmail says it is gone.
+     */
+    async function wakeSnoozes() {
+      const due = dueSnoozes(snoozes.all(), now());
+      if (due.length === 0) return;
+      let label: string;
+      try {
+        label = await snoozeLabelId();
+      } catch (error) {
+        bb.log.warn(`Could not end snoozes: ${messageOf(error)}`);
+        return;
+      }
+      for (const snooze of due) {
+        try {
+          await modifyThreads([snooze.threadId], { addLabelIds: ["INBOX", "UNREAD"], removeLabelIds: [label] });
+          snoozes.woke(snooze.threadId, now());
+          bb.log.info(`Ended the snooze of ${snooze.itemId}`);
+        } catch (error) {
+          const message = messageOf(error);
+          if (/not found|404/i.test(message)) snoozes.remove([snooze.threadId]);
+          bb.log.warn(`Could not end the snooze of ${snooze.itemId}: ${message}`);
+        }
       }
     }
 
@@ -365,6 +441,24 @@ export function createPlugin(deps: PluginDeps = {}) {
         removeRow(id);
         announce();
         return { archived: true, error: null };
+      },
+      items_snooze: async ({ id, day }) => {
+        const item = findItem(id);
+        if (item?.gmail == null) return { snoozed: false, error: "Only an email can be snoozed." };
+        if (!canSnoozeTo(day, now())) return { snoozed: false, error: "Pick a day after today." };
+        try {
+          const label = await snoozeLabelId();
+          await modifyThreads(item.gmail.threadIds, { addLabelIds: [label], removeLabelIds: ["INBOX"] });
+        } catch (error) {
+          bb.log.warn(`Could not snooze ${id}: ${messageOf(error)}`);
+          return { snoozed: false, error: messageOf(error) };
+        }
+        snoozes.add(item.gmail.threadIds, { itemId: id, until: wakeAt(day), snoozedAt: now().toISOString() });
+        bb.log.info(`Snoozed ${id} until ${day}`);
+        remember(item, "snooze");
+        removeRow(id);
+        announce();
+        return { snoozed: true, error: null };
       },
       github_comment: async ({ id, messageId }) => {
         const github = findItem(id)?.github ?? null;
@@ -488,6 +582,10 @@ export function createPlugin(deps: PluginDeps = {}) {
         try {
           if (entry.action === "read") {
             await modifyThreads(entry.item.gmail?.threadIds ?? [], { addLabelIds: ["UNREAD"] });
+          } else if (entry.action === "snooze") {
+            const threadIds = entry.item.gmail?.threadIds ?? [];
+            await modifyThreads(threadIds, { addLabelIds: ["INBOX"], removeLabelIds: [await snoozeLabelId()] });
+            snoozes.remove(threadIds);
           } else if (entry.action === "archive") {
             // Unread comes back only for a row that was unread when archived.
             const unread = entry.item.gmail?.unread === true;

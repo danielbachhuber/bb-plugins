@@ -93,7 +93,7 @@ step except on its first open. It syncs in the
 background every 15 minutes, and opening the page syncs a list older than a
 minute. The page's title bar says when it last synced and has a Refresh
 button that syncs now. Syncs that overlap share one run. A row completed,
-archived, or restored with Undo while a sync is running stays that way when
+archived, snoozed, or restored with Undo while a sync is running stays that way when
 the sync finishes, even though what the sync read predates it.
 
 Above the list, each source that loaded shows its name, what it was asked for,
@@ -190,6 +190,19 @@ writes a new list. Another plugin can write and read the list through the
   pull request whose review you have given and nobody has asked for again,
   and saying "not your review" on one you are notified about only because
   someone else, or a team you are not on, was asked to review it.
+- **Snooze** (on an email row, after Archive) opens a menu of later days:
+  tomorrow, this weekend (Saturday), and next week (Monday), and a box that
+  reads a typed day. Gmail's API cannot use Gmail's own snooze, so this one
+  takes the row's threads out of the inbox under a Gmail label named
+  **Snoozed in Now**, where they can be found in Gmail while they are away,
+  and takes the row off the page. The first sync after 8:00 on that day puts
+  them back in the inbox, unread, takes the label off, and sorts the row
+  first among the email for three days, as Gmail does with its own snoozes.
+  A reply to a snoozed thread brings it back sooner, since Gmail puts the
+  reply in the inbox; the next sync sees it, ends the snooze, and takes the
+  label off. bb has to be running for a snooze to end: one whose day passes
+  while bb is closed ends on the first sync after bb starts. Undo puts the
+  threads back in the inbox at once.
 - **Mark read** (on an unread email row, after Archive) marks the row's
   threads read in Gmail and leaves them in the inbox, so the row stays on the
   page and moves from Unread to the run it belongs in.
@@ -458,7 +471,14 @@ time zone the event is shown in.
 One sync runs `gws gmail users threads list` with the search, then
 `threads get` for each thread's headers, five at a time, and once more in full
 for each thread of Google comment notifications or calendar invitations and proposals. The signed-in
-address is asked for once per plugin load, for the links. If `gws` cannot be
+address is asked for once per plugin load, for the links. Snooze runs
+`threads modify` once per thread, after finding the **Snoozed in Now** label
+with `labels list`, and making it with `labels create` the first time, once
+per plugin load. A sync makes no Snooze calls unless a snooze is due, and
+then one `threads modify` per thread coming back, and one more for each
+thread a reply brought back early. Each snoozed thread is one row in the
+plugin's database, deleted once the thread has come back and either left the
+list or led it for three days, or once Gmail says the thread is gone. If `gws` cannot be
 found, a red alert above the list names where the plugin looked and how to set
 `gwsPath`; if it fails (an expired sign-in, for example), the alert shows its
 error instead. Either way the Todoist tasks still load.
@@ -504,12 +524,13 @@ list `server.ts` passes to `loadSources`.
 | `now/cli.ts` | `bb now`, the Todoist actions from a shell |
 | `skills/now-cli/` | The skill that tells an agent how to use `bb now` |
 | `now/contract.ts` | The RPC contract: reading the stored list, syncing, the row actions, an email in full, and the week's priorities |
-| `now/store.ts` | The database tables: the stored list, the threads started from rows, and the week's priorities |
+| `now/store.ts` | The database tables: the stored list, the threads started from rows, the week's priorities, and snoozed email |
 | `now/priorities.ts` | The priorities' shape, keeping a check across a rewrite, this week's Monday, and the sidebar box's labels |
 | `now/priorities-store.ts` | Reading and writing a week's priorities and their checks |
 | `now/priorities-sidebar.tsx` | The Priorities box in bb's sidebar: the line saying how many are done, and the list it opens to, with nested bullets |
 | `now/item-row.tsx` | One row: its details, state chips, buttons, and reply box |
 | `now/postpone-menu.tsx` | Postpone's menu on a Todoist row |
+| `now/snooze-menu.tsx` | Snooze's menu on an email row |
 | `now/task-edit.tsx` | A Todoist row's edit strip: the name, the description, the due date and deadline boxes, project picker, priority flags, and Delete |
 | `now/pull-request-bar.tsx` | A GitHub row's card, in GitHub Context's banner chrome: the pull request segment and room for Merge |
 | `now/merge-button.tsx` | The Merge split button, from GitHub Context's banner |
@@ -534,6 +555,8 @@ list `server.ts` passes to `loadSources`.
 | `gmail/normalize.ts` | Turning Gmail thread payloads into items: sender names, snippets, links |
 | `gmail/source.ts` | Gmail as a `Source`: the thread search and each thread's headers |
 | `gmail/body.ts` | Reading a whole email out of Gmail's full format: each message's sender, time, and HTML or text body, and the whole comment in a GitHub notification |
+| `gmail/snooze.ts` | Snooze's days, when a snooze ends, and what a sync does with a snoozed thread: hide it, end it on a reply, or sort it first once it is back |
+| `gmail/snooze-store.ts` | The snoozed threads in the plugin's database |
 | `gmail/inbox.ts` | Turning a page of threads into rows, with GitHub notifications gathered per pull request or issue and Google comment notifications per document |
 | `github/notifications.ts` | Reading a GitHub notification: which pull request or issue, what happened, what was written (from the snippet or the whole body), and the summary |
 | `github/state.ts` | The GraphQL query for every reference's state, checks, and whether you can merge it, and reading its answer |

@@ -170,6 +170,16 @@ export const rpcContract = defineRpcContract({
     input: z.object({ id: z.string(), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
     output: z.object({ postponed: z.boolean(), error: z.string().nullable() }),
   },
+  /**
+   * Take a Gmail row's threads out of the inbox until 8:00 on a later day,
+   * under the "Snoozed in Now" label, and the row off the page. The first sync
+   * after that time puts them back in the inbox, unread; a reply brings them
+   * back sooner. Undo puts them back now.
+   */
+  items_snooze: {
+    input: z.object({ id: z.string(), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+    output: z.object({ snoozed: z.boolean(), error: z.string().nullable() }),
+  },
   /** Delete a Todoist row's task for good, and take the row off the page. There is no undo. */
   items_delete: {
     input: z.object({ id: z.string() }),
@@ -199,8 +209,8 @@ export const rpcContract = defineRpcContract({
     output: z.object({ marked: z.boolean(), error: z.string().nullable() }),
   },
   /**
-   * Reverse a recent archive, completion, or mark read: the threads go back in
-   * the inbox or back to unread, or the task reopens, and the row returns as it
+   * Reverse a recent archive, snooze, completion, or mark read: the threads go
+   * back in the inbox or back to unread, or the task reopens, and the row returns as it
    * was. Only for what this server did since it last started.
    */
   items_undo: {

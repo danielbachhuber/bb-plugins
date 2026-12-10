@@ -104,6 +104,7 @@ const actions: RowActions = {
   onEdit: async () => true,
   onDelete: noop,
   onPostpone: noop,
+  onSnooze: noop,
 };
 
 /** A banner drawn in place, so the story loads nothing from the network. */

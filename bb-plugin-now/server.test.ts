@@ -845,6 +845,87 @@ describe("row actions", () => {
   });
 });
 
+describe("snoozing an email", () => {
+  /** An inbox of two plain emails that keeps track of which threads are in it, and Gmail's labels. */
+  function inbox(labels: Array<{ id: string; name: string }> = []) {
+    const inInbox = new Set(["mail1", "mail2"]);
+    const modifies: unknown[] = [];
+    const calls: string[][] = [];
+    const run: GwsRunner = async (args) => {
+      calls.push(args);
+      const params = JSON.parse(args[args.indexOf("--params") + 1] ?? "{}") as { id?: string };
+      const body = args.includes("--json") ? JSON.parse(args[args.indexOf("--json") + 1]!) : null;
+      if (args.includes("labels") && args.includes("list")) return JSON.stringify({ labels });
+      if (args.includes("labels") && args.includes("create")) return JSON.stringify({ id: "Label_9", name: body.name });
+      if (args.includes("list")) return JSON.stringify({ threads: [...inInbox].map((id) => ({ id })) });
+      if (args.includes("getProfile")) return JSON.stringify({ emailAddress: "hubber@example.com" });
+      if (args.includes("modify")) {
+        modifies.push({ id: params.id, ...body });
+        if (body.removeLabelIds?.includes("INBOX")) inInbox.delete(params.id!);
+        if (body.addLabelIds?.includes("INBOX")) inInbox.add(params.id!);
+        return JSON.stringify({ id: params.id, messages: [] });
+      }
+      const internalDate = params.id === "mail1" ? "1790200000000" : "1790237080000";
+      return JSON.stringify({
+        id: params.id,
+        messages: [{ internalDate, labelIds: ["INBOX"], snippet: "Hi", payload: { headers: [{ name: "Subject", value: `Lunch ${params.id}?` }] } }],
+      });
+    };
+    return { run, calls, modifies };
+  }
+
+  async function loaded(labels?: Array<{ id: string; name: string }>) {
+    const gws = inbox(labels);
+    const clock = { now: new Date("2026-09-24T09:30:00Z") };
+    const created = createFakePluginHost({ pluginId: "now", settings: { gmailEnabled: true } });
+    const plugin = createPlugin({ gws: () => gws.run, gh: () => noGh, now: () => clock.now });
+    await plugin(created.bb);
+    await syncAndRead(created.harness);
+    return { ...created, gws, clock };
+  }
+
+  test("takes the thread out of the inbox under its label, and brings it back unread and first on the day", async () => {
+    const { harness, gws, clock } = await loaded();
+
+    await expect(harness.behavior.callRpc("items_snooze", { id: "gmail:mail1", day: "2026-09-26" })).resolves.toEqual({
+      snoozed: true,
+      error: null,
+    });
+    expect(gws.calls.filter((args) => args.includes("create"))).toHaveLength(1);
+    expect(gws.modifies).toEqual([{ id: "mail1", addLabelIds: ["Label_9"], removeLabelIds: ["INBOX"] }]);
+    expect((await syncAndRead(harness)).items.map((item) => item.id)).toEqual(["gmail:mail2"]);
+    expect(gws.modifies).toHaveLength(1);
+
+    clock.now = new Date("2026-09-27T00:00:00Z");
+    const list = await syncAndRead(harness);
+    expect(gws.modifies.at(-1)).toEqual({ id: "mail1", addLabelIds: ["INBOX", "UNREAD"], removeLabelIds: ["Label_9"] });
+    expect(list.items.map((item) => item.id)).toEqual(["gmail:mail1", "gmail:mail2"]);
+
+    // Woken once, not again on the next sync.
+    await syncAndRead(harness);
+    expect(gws.modifies).toHaveLength(2);
+  });
+
+  test("uses the label already in Gmail, and puts the thread back now on undo", async () => {
+    const { harness, gws } = await loaded([{ id: "Label_3", name: "Snoozed in Now" }]);
+    await harness.behavior.callRpc("items_snooze", { id: "gmail:mail1", day: "2026-09-26" });
+
+    await expect(harness.behavior.callRpc("items_undo", { id: "gmail:mail1" })).resolves.toEqual({ restored: true, error: null });
+
+    expect(gws.calls.filter((args) => args.includes("create"))).toHaveLength(0);
+    expect(gws.modifies.at(-1)).toEqual({ id: "mail1", addLabelIds: ["INBOX"], removeLabelIds: ["Label_3"] });
+    const listing = (await harness.behavior.callRpc("items_list", null)) as Listing;
+    expect(listing.list?.items.map((item) => item.id)).toEqual(["gmail:mail2", "gmail:mail1"]);
+  });
+
+  test("will not snooze until today, or snooze a Todoist task", async () => {
+    const { harness, gws } = await loaded();
+    await expect(harness.behavior.callRpc("items_snooze", { id: "gmail:mail1", day: "2026-09-24" })).resolves.toMatchObject({ snoozed: false });
+    await expect(harness.behavior.callRpc("items_snooze", { id: "todoist:a", day: "2026-09-26" })).resolves.toMatchObject({ snoozed: false });
+    expect(gws.modifies).toEqual([]);
+  });
+});
+
 describe("completing a task", () => {
   const ROUTES = {
     [filterPath(DEFAULT_FILTER)]: { results: [rawTask("a"), rawTask("b")], next_cursor: null },

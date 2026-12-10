@@ -12,6 +12,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 
+import { describeDay } from "@danielbachhuber/bb-plugin-component-library/parse-day";
 import { SyncStatus } from "@danielbachhuber/bb-plugin-component-library/sync-status";
 import { useThreadStatus } from "@danielbachhuber/bb-plugin-component-library/thread-status";
 
@@ -273,6 +274,13 @@ function useRowActions(
           const result = await rpc.call("items_postpone", { id: item.id, day });
           if (result.error !== null) toast.error(result.error);
           else toast.success(`Postponed "${item.title}"`);
+        }).catch(fail);
+      },
+      onSnooze: (item, day) => {
+        void run(item.id, "snooze", async () => {
+          const result = await rpc.call("items_snooze", { id: item.id, day });
+          if (result.error !== null) toast.error(result.error);
+          else toast.success(`Snoozed until ${describeDay(day, new Date())}`, { action: undo(item.id) });
         }).catch(fail);
       },
       onDelete: (item) => {

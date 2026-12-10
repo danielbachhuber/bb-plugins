@@ -46,6 +46,16 @@ export const MIGRATIONS = [
      written_at TEXT NOT NULL,
      items TEXT NOT NULL
    )`,
+  // Gmail threads Snooze took out of the inbox, one row per thread, kept until
+  // the thread comes back and has led the list for a while. woke_at is when it
+  // came back, null while it is away.
+  `CREATE TABLE IF NOT EXISTS email_snoozes (
+     thread_id TEXT PRIMARY KEY,
+     item_id TEXT NOT NULL,
+     until TEXT NOT NULL,
+     snoozed_at TEXT NOT NULL,
+     woke_at TEXT
+   )`,
 ];
 
 export interface StatementLike {

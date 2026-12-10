@@ -19,6 +19,7 @@ import { readable, sortDate } from "./items.js";
 import { isAtProposedTime, spanText } from "../calendar/proposal.js";
 import { archiveReason, isOverdue, nowGroupOf, overdueText, shortDate } from "./sections.js";
 import { PostponeMenu } from "./postpone-menu.js";
+import { SnoozeMenu } from "./snooze-menu.js";
 import { TaskEdit } from "./task-edit.js";
 import type { TaskDraft } from "../todoist/edit.js";
 import { postponeTarget } from "../todoist/postpone.js";
@@ -27,7 +28,7 @@ import type { GitHubPart, Item, TodoistProject } from "./types.js";
 export type Reply = "accepted" | "declined" | "tentative";
 
 /** An action a row is waiting on. The whole row is disabled until it lands. */
-export type PendingAction = "complete" | "archive" | "read" | "merge" | "save" | "delete" | "postpone" | "accept" | `rsvp:${Reply}`;
+export type PendingAction = "complete" | "archive" | "read" | "merge" | "save" | "delete" | "postpone" | "snooze" | "accept" | `rsvp:${Reply}`;
 
 const PENDING_LABEL: Record<PendingAction, string> = {
   complete: "Completing…",
@@ -37,6 +38,7 @@ const PENDING_LABEL: Record<PendingAction, string> = {
   save: "Saving…",
   delete: "Deleting…",
   postpone: "Postponing…",
+  snooze: "Snoozing…",
   accept: "Moving…",
   "rsvp:accepted": "Replying…",
   "rsvp:declined": "Replying…",
@@ -67,6 +69,8 @@ export interface RowActions {
   onDelete: (item: Item) => void;
   /** Moves a recurring Todoist task's current occurrence to `day`, keeping its rule. */
   onPostpone: (item: Item, day: string) => void;
+  /** Takes an email row's threads out of the inbox until 8:00 on `day`. */
+  onSnooze: (item: Item, day: string) => void;
   /** Opens a plain email row's full message in the page's Email tab. */
   onRead?: (item: Item) => void;
   /**
@@ -837,6 +841,14 @@ export function ItemRow({
                 disabled={busy}
                 working={pending === "postpone"}
                 onPostpone={(day) => actions!.onPostpone(item, day)}
+              />
+            )}
+            {actions === undefined || item.gmail === null ? null : (
+              <SnoozeMenu
+                now={now}
+                disabled={busy}
+                working={pending === "snooze"}
+                onSnooze={(day) => actions.onSnooze(item, day)}
               />
             )}
             {actions === undefined || !unread ? null : (

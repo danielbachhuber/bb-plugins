@@ -424,6 +424,7 @@ const actions = {
   onEdit: async () => true,
   onDelete: noop,
   onPostpone: noop,
+  onSnooze: noop,
   onLoadEmailText: async () => {
     await new Promise((resolve) => setTimeout(resolve, 400));
     return FULL_EMAIL;
