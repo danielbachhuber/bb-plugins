@@ -42,7 +42,7 @@
     "screenshots:isolated": "node scripts/screenshots.mjs --isolated"
   },
   "devDependencies": {
-    "playwright": "^1.65.1"
+    "playwright": "^1.65.2"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true,
