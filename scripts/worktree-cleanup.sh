@@ -41,6 +41,9 @@
 
 set -uo pipefail
 
+# A bb automation can start with a short PATH. gh usually lives in Homebrew's.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
 APPLY=0
 case "${1:-}" in
 	--apply) APPLY=1 ;;
