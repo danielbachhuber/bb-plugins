@@ -188,7 +188,7 @@ alone.
 
 | Script | What it does | Suggested schedule |
 | --- | --- | --- |
-| `worktree-cleanup.sh` | Removes git worktrees whose pull request is merged or closed and that pass every safety check, and opens a bb thread for the stale ones it isn't sure about | Weekly |
+| `worktree-cleanup.sh` | Removes git worktrees whose pull request is merged or closed and that pass every safety check, and opens a bb thread in each project for the stale ones it isn't sure about | Weekly |
 
 The comment at the top of each script lists its rules and the settings it reads
 from the environment.

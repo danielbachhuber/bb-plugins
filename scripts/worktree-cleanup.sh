@@ -22,7 +22,7 @@
 # Usage:
 #   worktree-cleanup.sh            Dry run: print what would happen, change nothing.
 #   worktree-cleanup.sh --apply    Remove the safe worktrees, prune entries whose
-#                                  folder is gone, and open a bb thread listing
+#                                  folder is gone, and open a bb thread in each project listing
 #                                  uncertain worktrees not reported before.
 #
 # Settings, read from the environment:
@@ -31,10 +31,14 @@
 #   WORKTREE_CLEANUP_REPOS   Space-separated extra repo paths (default: "$HOME/.dotfiles").
 #   GRACE_DAYS               Default 7.
 #   STALE_DAYS               Default 30.
-#   WORKTREE_CLEANUP_THREAD_ENV  Folder the uncertain-worktree thread runs in
+#
+# Uncertain worktrees get one thread per bb project, running in the project's
+# checkout of the repo. A repo that isn't a bb project's source goes in a
+# thread in the fallback below:
+#   WORKTREE_CLEANUP_THREAD_ENV  Folder the fallback thread runs in
 #                            (default: "$HOME/projects/bb-plugins").
-#   WORKTREE_CLEANUP_THREAD_PROJECT  bb project for that thread (default: the
-#                            project whose environment is that folder).
+#   WORKTREE_CLEANUP_THREAD_PROJECT  bb project for the fallback thread
+#                            (default: the project whose source is that folder).
 #
 # With --apply, prints nothing when there is nothing new to report, so a
 # scheduled run with nothing to do is silent.
@@ -71,7 +75,7 @@ UNCERTAIN="$WORK/uncertain.tsv" # repo  path  branch  pr-url  reasons  head
 WAITING="$WORK/waiting.tsv"     # repo  path  branch  pr-url  thread
 MISSING="$WORK/missing.tsv"     # repo  path
 GRACE="$WORK/grace.txt"         # path
-: >"$SAFE"; : >"$UNCERTAIN"; : >"$WAITING"; : >"$MISSING"; : >"$GRACE"
+: >"$SAFE"; : >"$UNCERTAIN"; : >"$WAITING"; : >"$MISSING"; : >"$GRACE"; : >"$WORK/repos.tsv"
 
 log() { [ "$APPLY" = 1 ] || echo "$@" >&2; }
 
@@ -216,6 +220,7 @@ for repo in "${repos[@]}"; do
 	[ "$count" -gt 1 ] || continue
 
 	name=$(basename "$repo")
+	printf '%s\t%s\n' "$name" "$repo" >>"$WORK/repos.tsv"
 	log "Checking $name ($((count - 1)) worktrees)"
 	slug=$(gh repo view "$(git -C "$repo" remote get-url origin 2>/dev/null)" --json nameWithOwner -q .nameWithOwner 2>/dev/null)
 	bulk="$WORK/prs-$name.json"
@@ -310,33 +315,55 @@ while IFS=$'\t' read -r name wt branch url why head; do
 	fi
 done <"$UNCERTAIN"
 
-if [ -s "$new" ]; then
+# Which bb project each repo belongs to, from the projects' source folders.
+bb project list --json 2>/dev/null |
+	jq -r '.[] | .id as $id | .sources[]? | select(.type == "local_path") | [.path, $id] | @tsv' >"$WORK/project-paths.tsv" || : >"$WORK/project-paths.tsv"
+project_for() { awk -F'\t' -v p="$1" '$1 == p { print $2; exit }' "$WORK/project-paths.tsv"; }
+
+fallback_project=${WORKTREE_CLEANUP_THREAD_PROJECT:-$(project_for "$THREAD_ENV")}
+
+# Group the new uncertain worktrees by the project and folder their thread uses.
+groups="$WORK/groups.tsv"
+: >"$groups"
+while IFS=$'\t' read -r name wt branch url why head; do
+	repo=$(awk -F'\t' -v n="$name" '$1 == n { print $2; exit }' "$WORK/repos.tsv")
+	project=$(project_for "$repo")
+	env=$repo
+	if [ -z "$project" ]; then project=$fallback_project; env=$THREAD_ENV; fi
+	printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$project" "$env" "$name" "$wt" "$branch" "$url" "$why" "$head" >>"$groups"
+done <"$new"
+
+opened=0
+failed=0
+for key in $(cut -f1,2 "$groups" | tr '\t' '|' | sort -u); do
+	project=${key%%|*}
+	env=${key#*|}
+	rows="$WORK/rows.tsv"
+	awk -F'\t' -v p="$project" -v e="$env" '$1 == p && $2 == e' "$groups" >"$rows"
+	count=$(wc -l <"$rows" | tr -d ' ')
 	prompt="$WORK/prompt.md"
 	{
 		echo "The weekly worktree cleanup found worktrees it wasn't sure were safe to remove. For each one, look at what's left in it and recommend whether to keep it or remove it. Remove nothing until I confirm."
 		echo
-		while IFS=$'\t' read -r name wt branch url why head; do
+		while IFS=$'\t' read -r _ _ name wt branch url why head; do
 			echo "- \`$wt\` (branch \`$branch\`): $why$([ "$url" = - ] || echo ". Pull request: $url")"
-		done <"$new"
-		if [ -s "$removed" ]; then
-			echo
-			echo "For reference, this run removed $(wc -l <"$removed" | tr -d ' ') worktrees that passed every safety check."
-		fi
+		done <"$rows"
 		echo
 		echo "Goal: Decide what to do with each uncertain worktree"
 		echo "Done is:"
 		echo "- Each worktree listed above is kept or removed, as I decided"
 	} >"$prompt"
-	project=$(jq -r --arg p "$THREAD_ENV" 'map(select(.path == $p and .status != "destroyed")) | first | .projectId // empty' "$WORK/envs.json")
-	project=${WORKTREE_CLEANUP_THREAD_PROJECT:-$project}
-	if bb thread spawn --environment "$THREAD_ENV" ${project:+--project "$project"} --title "Review uncertain worktrees" --prompt-file "$prompt" >/dev/null; then
-		cut -f2,6 "$new" >>"$REPORTED"
+	if bb thread spawn --environment "$env" ${project:+--project "$project"} \
+		--title "Review uncertain worktrees in $(basename "$env")" --prompt-file "$prompt" >/dev/null; then
+		cut -f4,8 "$rows" >>"$REPORTED"
+		opened=$((opened + 1))
+		echo "Opened a thread in $(basename "$env") for $count uncertain worktrees."
 	else
-		echo "Could not open a thread for $(wc -l <"$new" | tr -d ' ') uncertain worktrees" >&2
-		exit 1
+		failed=$((failed + count))
 	fi
-fi
+done
 
-if [ -s "$new" ]; then
-	echo "Opened a thread for $(wc -l <"$new" | tr -d ' ') uncertain worktrees."
+if [ "$failed" -gt 0 ]; then
+	echo "Could not open threads for $failed uncertain worktrees." >&2
+	exit 1
 fi
