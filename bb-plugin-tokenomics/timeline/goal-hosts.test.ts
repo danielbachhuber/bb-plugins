@@ -115,6 +115,18 @@ describe("onlyGoalHostChanges", () => {
   });
 });
 
+describe("donutState", () => {
+  it("shows background work bb's unread or idle icon hides", async () => {
+    const { donutState } = await import("../components/row-activity.js");
+    expect(donutState("unread-success", { background: "background-command" })).toBe("background-command");
+    expect(donutState("none", { background: "background-agent" })).toBe("background-agent");
+    expect(donutState("unread-success", { background: null })).toBe("unread-success");
+    expect(donutState("runtime", { background: "background-command" })).toBe("runtime");
+    expect(donutState("unread-error", { background: "background-command" })).toBe("unread-error");
+    expect(donutState("unread-success", { openCard: true, background: "background-command" })).toBe("waiting-for-input");
+  });
+});
+
 describe("withOpenCard", () => {
   it("shows an idle or finished thread with an open card as waiting, and leaves other states", async () => {
     const { withOpenCard } = await import("../components/row-activity.js");

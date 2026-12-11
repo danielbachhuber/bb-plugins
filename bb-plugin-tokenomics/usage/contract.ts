@@ -335,7 +335,9 @@ export const rpcContract = defineRpcContract({
         /** An Impromptu UI card above the thread's composer still has an open item. */
         openCard: z.boolean(),
         /** The thread's last turn failed, as on a provider error, even while bb waits to retry it. */
-        failed: z.boolean() })),
+        failed: z.boolean(),
+        /** A background agent or command the thread started is still running. */
+        background: z.enum(["background-agent", "background-command"]).nullable() })),
     }),
   },
   /** Outcomes since `since`: tokens and time per outcome, goal vs no goal by start, and how estimates held. */

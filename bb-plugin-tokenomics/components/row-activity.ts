@@ -69,6 +69,18 @@ export function withOpenCard(state: BbRowState, openCard: boolean): BbRowState {
 }
 
 /**
+ * The state the donut shows: bb's, with an open card read as waiting (see
+ * withOpenCard), and with background work shown as working when bb's row
+ * shows only an unread or idle thread. bb ranks an unread turn ahead of a
+ * background agent or command, so a thread whose turn ended while its
+ * background command runs on would otherwise look finished.
+ */
+export function donutState(state: BbRowState, mark: { openCard?: boolean; background?: "background-agent" | "background-command" | null }): BbRowState {
+  const next = withOpenCard(state, mark.openCard === true);
+  return mark.background && (next === "none" || next === "unread-success") ? mark.background : next;
+}
+
+/**
  * States whose row shows bb's icon alone, with no donut: a failed turn and a
  * failed queued message. bb's icon says what went wrong; the donut cannot,
  * and the goal can wait until the thread runs again. A label this plugin does

@@ -5,7 +5,7 @@ import { ThreadStatusGlyph } from "@bb-app/components/thread/ThreadStatusGlyph";
 import { CompactGoal, GoalCard, GoalDonut, SidebarGoalMark, type DonutActivity } from "./components/goal-line";
 import { ThreadTokenCount } from "./components/thread-token-count";
 import { AfterComposerFocus, LONG, LONG_TURNS, noop, NOW, ThreadFrame } from "./tokenomics.fixtures";
-import { BB_STATE_LABELS, keepsBbIcon, ROW_STATES, type BbRowState } from "./components/row-activity";
+import { BB_STATE_LABELS, donutState, keepsBbIcon, ROW_STATES, type BbRowState } from "./components/row-activity";
 import { GoalOutcomes, type GoalOutcomesData } from "./components/goal-outcomes";
 import type { GoalViewData } from "./usage/contract";
 
@@ -325,6 +325,24 @@ export const EveryBbRowState = () => (
         </div>
       );
     })}
+  </div>
+);
+
+/** A background agent or command the thread started, still running after its turn ended. bb's own icon shows only the unread dot or the open card, so the donut keeps turning: grey after an unread turn, with its blue arc when a card above the composer waits on you. */
+export const BackgroundWork = () => (
+  <div data-screenshot-frame className="inline-block bg-background p-6">
+    {[
+      { label: "Unread, background command", state: "unread-success" as const, openCard: false },
+      { label: "Card open, background command", state: "none" as const, openCard: true },
+    ].map(({ label, state, openCard }) => (
+      <div key={label} className="grid items-center gap-x-4" style={{ gridTemplateColumns: "200px 270px 270px" }}>
+        <span className="text-xs">{label}</span>
+        {[null, "background-command" as const].map((background) => {
+          const mark = { label: "1 of 2 · Diff read", stages: 2, reached: 1, outcome: null, left: null, openCard, background };
+          return <SidebarRow key={String(background)} trailing={<SidebarGoalMark mark={mark} state={donutState(state, mark)} />} />;
+        })}
+      </div>
+    ))}
   </div>
 );
 

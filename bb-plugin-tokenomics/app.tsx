@@ -27,7 +27,7 @@ import { cacheExpiredAt, contextLevel, type ContextThresholds } from "./usage/co
 import { CONTEXT_CHANNEL, GOALS_CHANNEL, LIMITS_CHANNEL, TURNS_CHANNEL, USAGE_CHANNEL } from "./usage/channels.js";
 import type { GoalViewData, Limit, SessionThread, TurnDetail, TurnSummary, TurnWork } from "./usage/contract.js";
 import { SidebarGoalMark, type SidebarMark } from "@/components/goal-line";
-import { keepsBbIcon, ROW_STATES, rowStateOf, withOpenCard, type BbRowState } from "@/components/row-activity";
+import { donutState, keepsBbIcon, ROW_STATES, rowStateOf, type BbRowState } from "@/components/row-activity";
 import { setGoalActivities, useGoalActivity } from "@/components/goal-activity";
 import { onlyGoalHostChanges, placeRowHosts, SIDEBAR_SLOT_CSS, SLOT_ATTRIBUTE } from "./timeline/goal-hosts.js";
 import { onlyHostChanges, placeTurnHosts, removeTurnHosts } from "./timeline/turn-hosts.js";
@@ -416,7 +416,7 @@ function SidebarGoals() {
   // Shares each thread's activity with its header button.
   useEffect(() => {
     setGoalActivities(
-      new Map([...marks].map(([threadId, mark]) => [threadId, ROW_STATES[withOpenCard(states.get(threadId) ?? "none", mark.openCard === true)].activity])),
+      new Map([...marks].map(([threadId, mark]) => [threadId, ROW_STATES[donutState(states.get(threadId) ?? "none", mark)].activity])),
     );
   }, [marks, states]);
 
@@ -427,7 +427,7 @@ function SidebarGoals() {
       : createPortal(
           <SidebarGoalMark
             mark={mark}
-            state={withOpenCard(states.get(threadId) ?? "none", mark.openCard === true)}
+            state={donutState(states.get(threadId) ?? "none", mark)}
             // Read on hover, so the sidebar's request stays one per update.
             loadGoal={() => rpc.call("thread_goal", { threadId }).then((result) => result.goal)}
             onOpenThread={() => document.querySelector<HTMLAnchorElement>(`a[data-sidebar-thread-id="${threadId}"]`)?.click()}

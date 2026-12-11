@@ -298,6 +298,8 @@ export interface SidebarMark {
   openCard?: boolean;
   /** The thread's last turn failed, as on a provider error. */
   failed?: boolean;
+  /** A background agent or command the thread started is still running. */
+  background?: "background-agent" | "background-command" | null;
 }
 
 /** bb's sidebar row, whose hover opens the goal card. */
@@ -355,7 +357,7 @@ export function SidebarGoalMark({
         <span
           ref={trigger}
           role="img"
-          aria-label={`Goal: ${mark.label}${mark.left ? ` · ${mark.left}` : ""}${state === "none" ? "" : ` · ${ROW_STATES[state].label}`}`}
+          aria-label={`Goal: ${mark.label}${mark.left ? ` · ${mark.left}` : ""}${state === "none" ? "" : ` · ${ROW_STATES[state].label}`}${mark.background && !archived && activity !== "working" ? ` · ${ROW_STATES[mark.background].label}` : ""}`}
           className="pointer-events-auto relative z-[31] mr-1.5 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center"
           onClick={(event) => {
             event.preventDefault();
@@ -375,6 +377,9 @@ export function SidebarGoalMark({
               outcome={mark.outcome}
               tone={mark.left === "past estimate" ? "over" : "default"}
               activity={archived ? null : activity}
+              // Background work turns the ring even when the thread also
+              // needs you, so the blue arc and the turn show together.
+              spinning={!archived && mark.background != null}
             />
           )}
         </span>
@@ -465,7 +470,8 @@ export function donutArcs(
  * stage it is on is dashed and the whole ring turns. A met goal is a
  * filled disc with a check, one not met a grey ring with a cross; while the
  * thread keeps working after either, it shows the turning donut instead, so
- * a running thread never looks finished. Queued and idle look alike; a draft shows bb's own
+ * a running thread never looks finished. Background work the thread started
+ * turns the ring too, keeping a blue arc when the thread also needs you. Queued and idle look alike; a draft shows bb's own
  * icon instead, in SidebarGoalMark.
  */
 export function GoalDonut({
@@ -478,6 +484,7 @@ export function GoalDonut({
   stroke = 2.2,
   tone = "default",
   activity = null,
+  spinning = false,
   spinDelay,
 }: {
   stages: number;
@@ -491,6 +498,8 @@ export function GoalDonut({
   stroke?: number;
   tone?: "default" | "over";
   activity?: DonutActivity;
+  /** Turn the ring whatever the activity, as for background work while the thread waits on you. */
+  spinning?: boolean;
   /** A negative delay, so a story can show the spin at a given point. */
   spinDelay?: string;
 }) {
@@ -499,7 +508,7 @@ export function GoalDonut({
   const circumference = 2 * Math.PI * radius;
   const filled = tone === "over" ? "stroke-amber-500" : "stroke-foreground/75";
   const empty = "stroke-muted-foreground/25";
-  const working = activity === "working";
+  const working = activity === "working" || spinning;
   if (outcome === "met" && !working) {
     // Done reads as a filled disc with a check, not an outline.
     return (

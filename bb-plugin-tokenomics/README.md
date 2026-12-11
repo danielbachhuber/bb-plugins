@@ -93,7 +93,10 @@ turning until it stops. bb's
 states show on it: the done arc turns blue when the thread needs you,
 including when an Impromptu UI card above its composer still waits on your
 answer, and darker when it finished and you haven't looked; the
-whole donut spins while the thread works; a draft keeps bb's own icon. A
+whole donut spins while the thread works, including while a background
+agent or command it started is still running after its turn ended, which bb's
+own icon hides behind the unread dot (the blue arc stays when it also needs
+you); a draft keeps bb's own icon. A
 failed turn, including one bb will retry after a provider error, shows bb's
 icon alone, without the donut; a plain queued message keeps the donut. The
 header donut and the cards say the same. An exploration's entries are fixed:
@@ -260,7 +263,9 @@ outside service.
   thread's goal in one request after each recorded usage and once a minute.
   The token button doesn't ask bb. Each of those sidebar requests also asks
   Impromptu UI, when it is installed, which threads have an open card, and bb
-  which of those threads failed, one local call each.
+  which of those threads failed or are running background work, one local
+  call each. A background command that ends between turns stops the donut
+  spinning at the next of those requests, within a minute.
 - bb deletes a thread's older usage events, so Tokenomics keeps its own copy,
   starting when you install it.
 - Claude Code subagents report no usage to bb, so Tokenomics reads their

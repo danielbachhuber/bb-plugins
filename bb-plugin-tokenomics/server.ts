@@ -979,22 +979,38 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   /**
-   * The threads among `threadIds` whose last turn failed, such as on a
-   * provider error, including one waiting to retry. bb labels a retry's row
-   * as a queued message, so only the thread's status tells the two apart.
-   * One call for up to 200 threads; empty when it fails.
+   * What bb's list says of each of `threadIds`: whether its last turn failed,
+   * such as on a provider error, including one waiting to retry (bb labels a
+   * retry's row as a queued message, so only the thread's status tells the
+   * two apart), and whether a background agent or command is still running
+   * (bb's row shows an unread turn ahead of that work). One call for up to
+   * 200 threads; empty when it fails.
    */
-  async function failedThreads(threadIds: string[]): Promise<Set<string>> {
-    if (threadIds.length === 0) return new Set();
+  async function threadFlags(threadIds: string[]): Promise<Map<string, { failed: boolean; background: "background-agent" | "background-command" | null }>> {
+    if (threadIds.length === 0) return new Map();
     try {
       const threads = (await bb.sdk.threads.list({ threadIds: threadIds.slice(0, 200), includeHidden: true, limit: 200 } as never)) as unknown as {
         id: string;
         status: string;
+        activity?: { activeBackgroundAgentCount?: number; activeBackgroundCommandCount?: number };
       }[];
-      return new Set(threads.filter((thread) => thread.status === "error").map((thread) => thread.id));
+      return new Map(
+        threads.map((thread) => [
+          thread.id,
+          {
+            failed: thread.status === "error",
+            background:
+              (thread.activity?.activeBackgroundAgentCount ?? 0) > 0
+                ? "background-agent"
+                : (thread.activity?.activeBackgroundCommandCount ?? 0) > 0
+                  ? "background-command"
+                  : null,
+          },
+        ]),
+      );
     } catch (error) {
-      bb.log.warn(`reading which goal threads failed: ${messageOf(error)}`);
-      return new Set();
+      bb.log.warn(`reading goal threads' status failed: ${messageOf(error)}`);
+      return new Map();
     }
   }
 
@@ -1167,16 +1183,16 @@ export default async function plugin(bb: BbPluginApi) {
       if (!goalSidebar) return { show: false, goals: [] };
       const now = Date.now();
       const active = goals.activeCurrent();
-      const [openCards, failed] = await Promise.all([threadsWithOpenCards(), failedThreads(active.map((goal) => goal.threadId))]);
+      const [openCards, flags] = await Promise.all([threadsWithOpenCards(), threadFlags(active.map((goal) => goal.threadId))]);
       // One local query for the goals, one per goal for what it has used, one
       // call to Impromptu UI for the threads with an open card, and one to bb
-      // for the threads whose last turn failed.
+      // for the threads whose last turn failed or that run background work.
       return {
         show: true,
         goals: active.flatMap((goal) => {
           const label = stageLabel(goal);
           if (label === null) return [];
-          return [{ threadId: goal.threadId, label, stages: goal.entries.length, reached: finishedCount(goal.entries), states: goal.entries.map((entry) => entry.state), counts: goal.entries.map((entry) => entry.count ?? null), outcome: goal.outcome, left: remainingLabel(goal, goals.spentOn(goal, now)), openCard: openCards.has(goal.threadId), failed: failed.has(goal.threadId) }];
+          return [{ threadId: goal.threadId, label, stages: goal.entries.length, reached: finishedCount(goal.entries), states: goal.entries.map((entry) => entry.state), counts: goal.entries.map((entry) => entry.count ?? null), outcome: goal.outcome, left: remainingLabel(goal, goals.spentOn(goal, now)), openCard: openCards.has(goal.threadId), failed: flags.get(goal.threadId)?.failed === true, background: flags.get(goal.threadId)?.background ?? null }];
         }),
       };
     },
