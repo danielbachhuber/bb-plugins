@@ -182,6 +182,72 @@ fast-forwards `main` from `origin` and runs `sync.sh` when `sync.sh --check`
 reports drift. A checkout on another branch or with uncommitted changes is left
 alone.
 
+## Automations
+
+`scripts/` also holds scripts meant to run as scheduled bb automations:
+
+| Script | What it does | Suggested schedule |
+| --- | --- | --- |
+| `worktree-cleanup.sh` | Removes git worktrees whose pull request is merged or closed and that pass every safety check, and opens a bb thread for the stale ones it isn't sure about | Weekly |
+
+The comment at the top of each script lists its rules and the settings it reads
+from the environment.
+
+### Installing one
+
+Run the script by hand first. Without `--apply`, `worktree-cleanup.sh` is a dry
+run: it prints what it would remove and what it would ask about, and changes
+nothing.
+
+```sh
+./scripts/worktree-cleanup.sh
+```
+
+Then create the automation from the root of this checkout. bb runs a copy of
+the script it stores when the automation is created, so give it a one-line
+script that runs the file in this checkout instead:
+
+```sh
+bb automation create \
+  --project <project-id> \
+  --name "Worktree cleanup" \
+  --cron "0 9 * * 1" --timezone America/Los_Angeles \
+  --interpreter bash \
+  --script "exec bash '$PWD/scripts/worktree-cleanup.sh' --apply" \
+  --timeout 15m
+```
+
+`$PWD` expands when you run the command, so the stored line holds this
+checkout's absolute path. `bb project list --include-personal --json` lists
+project ids. Pass settings such as `WORKTREE_CLEANUP_ROOTS` with
+`--env-json '{"WORKTREE_CLEANUP_ROOTS":"/path/one /path/two"}'`. A cleanup run
+across a few hundred worktrees takes about five minutes, and the timeout can't
+go above 15 minutes.
+
+Check the first run with `bb automation run <automation-id> --project
+<project-id>`, then `bb automation runs <automation-id> --project <project-id>`.
+
+### Updating one
+
+Because the automation runs the file in this checkout, a change to the script
+takes effect on the next run once it is on this checkout's `main`. The "Update
+projects" automation pulls `main` on each machine, so there is nothing to
+redeploy.
+
+To change the schedule, the timeout, or the settings, update the automation
+itself. Omitted flags keep their values:
+
+```sh
+bb automation update <automation-id> --project <project-id> --cron "0 9 * * 1,4" --timezone America/Los_Angeles
+bb automation update <automation-id> --project <project-id> --env-json '{"GRACE_DAYS":"14"}'
+```
+
+Give `--env-json` every setting you want, not only the one that changed.
+
+`bb automation pause` and `bb automation resume` stop and restart one without
+losing its settings, and `bb automation delete <automation-id> --project
+<project-id> --yes` removes it.
+
 ## Working on one plugin
 
 ```sh
