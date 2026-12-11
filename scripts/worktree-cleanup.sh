@@ -33,6 +33,8 @@
 #   STALE_DAYS               Default 30.
 #   WORKTREE_CLEANUP_THREAD_ENV  Folder the uncertain-worktree thread runs in
 #                            (default: "$HOME/projects/bb-plugins").
+#   WORKTREE_CLEANUP_THREAD_PROJECT  bb project for that thread (default: the
+#                            project whose environment is that folder).
 #
 # With --apply, prints nothing when there is nothing new to report, so a
 # scheduled run with nothing to do is silent.
@@ -288,6 +290,11 @@ if [ "$APPLY" = 0 ]; then
 	exit 0
 fi
 
+if [ -s "$removed" ]; then
+	total=$(awk -F'\t' '{ s += $3 } END { print s + 0 }' "$removed")
+	echo "Removed $(wc -l <"$removed" | tr -d ' ') worktrees, freeing $(kb_to_gb "$total")."
+fi
+
 # Apply mode: open a thread for uncertain worktrees not reported before. A
 # worktree is reported again if its HEAD moved since.
 mkdir -p "$STATE_DIR"
@@ -317,7 +324,9 @@ if [ -s "$new" ]; then
 		echo "Done is:"
 		echo "- Each worktree listed above is kept or removed, as I decided"
 	} >"$prompt"
-	if bb thread spawn --environment "$THREAD_ENV" --title "Review uncertain worktrees" --prompt-file "$prompt" >/dev/null; then
+	project=$(jq -r --arg p "$THREAD_ENV" 'map(select(.path == $p and .status != "destroyed")) | first | .projectId // empty' "$WORK/envs.json")
+	project=${WORKTREE_CLEANUP_THREAD_PROJECT:-$project}
+	if bb thread spawn --environment "$THREAD_ENV" ${project:+--project "$project"} --title "Review uncertain worktrees" --prompt-file "$prompt" >/dev/null; then
 		cut -f2,6 "$new" >>"$REPORTED"
 	else
 		echo "Could not open a thread for $(wc -l <"$new" | tr -d ' ') uncertain worktrees" >&2
@@ -325,10 +334,6 @@ if [ -s "$new" ]; then
 	fi
 fi
 
-if [ -s "$removed" ]; then
-	total=$(awk -F'\t' '{ s += $3 } END { print s + 0 }' "$removed")
-	echo "Removed $(wc -l <"$removed" | tr -d ' ') worktrees, freeing $(kb_to_gb "$total")."
-fi
 if [ -s "$new" ]; then
 	echo "Opened a thread for $(wc -l <"$new" | tr -d ' ') uncertain worktrees."
 fi
