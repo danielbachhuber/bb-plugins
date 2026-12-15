@@ -29,6 +29,7 @@ function thread(overrides: Partial<GithubThread> & Pick<GithubThread, "id" | "co
     side: "new",
     line: 18,
     anchor: { text: "  return gear.teeth * ratio;", before: null, after: null },
+    lines: ["  return gear.teeth * ratio;"],
     resolved: false,
     outdated: false,
     ...overrides,
@@ -91,6 +92,33 @@ export const ThreadOnTheDiff = () => (
 export const PendingDraft = () => (
   <Frame>
     <GithubThreadCard thread={draft} number={42} now={NOW} onEdit={async () => {}} />
+  </Frame>
+);
+
+const PROSE =
+  "Sprockets turn the gears in a widget. Once a widget has dozens of gears, nobody tracks the whole train, so builders can't tell which gear sets the speed.";
+
+const suggestion = thread({
+  id: "PRRT_6",
+  path: "docs/sprockets.md",
+  line: 3,
+  anchor: { text: PROSE, before: null, after: null },
+  lines: [PROSE],
+  comments: [
+    comment(
+      7,
+      "hubber",
+      "```suggestion\nSprockets turn the gears in a widget. As a widget grows to dozens of gears, it becomes hard to follow the entire train, and builders can't tell which gear sets the speed.\n```\n\nThis reads as a claim we could measure.",
+      0.1,
+      true,
+    ),
+  ],
+});
+
+/** A suggestion shows as a change to the commented line, with the words it changes highlighted on each side. */
+export const SuggestedChange = () => (
+  <Frame>
+    <GithubThreadCard thread={suggestion} number={42} now={NOW} onEdit={async () => {}} />
   </Frame>
 );
 

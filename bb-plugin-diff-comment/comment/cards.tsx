@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { relativeTime } from "./time";
 import { conversation } from "./store";
 import { format, shortcut, splitSuggestions, suggest, type Change, type FormatAction } from "./markdown";
+import { wordDiff, type Segment } from "./words";
 import { EditorToolbar, type EditorTab } from "./toolbar";
 import type { Comment, CommentState } from "./types";
 
@@ -144,22 +145,33 @@ class MarkdownBoundary extends Component<{ text: string; children: ReactNode }, 
  * are, then the lines suggested in their place.
  */
 function SuggestedChange({ original, lines }: { original: readonly string[]; lines: string[] }) {
+  const words = wordDiff(original, lines);
+  const row = (segments: Segment[], sign: "-" | "+", index: number) => (
+    <div
+      key={`${sign}${index}`}
+      className="px-2 py-0.5 whitespace-pre-wrap"
+      style={sign === "-" ? REMOVED : ADDED}
+    >
+      <span className="select-none" style={sign === "-" ? REMOVED_SIGN : ADDED_SIGN}>
+        {sign}{" "}
+      </span>
+      {segments.map((segment, at) =>
+        segment.changed ? (
+          <mark key={at} className="rounded-sm text-inherit" style={sign === "-" ? REMOVED_WORD : ADDED_WORD}>
+            {segment.text}
+          </mark>
+        ) : (
+          segment.text
+        ),
+      )}
+    </div>
+  );
   return (
     <div className="my-1 overflow-hidden rounded-md border text-xs">
       <div className="bg-muted/40 border-b px-2 py-1 font-medium">Suggested change</div>
       <div className="font-mono">
-        {original.map((line, index) => (
-          <div key={`-${index}`} className="px-2 py-0.5 whitespace-pre-wrap" style={REMOVED}>
-            <span className="select-none" style={REMOVED_SIGN}>- </span>
-            {line}
-          </div>
-        ))}
-        {lines.map((line, index) => (
-          <div key={index} className="px-2 py-0.5 whitespace-pre-wrap" style={ADDED}>
-            <span className="select-none" style={ADDED_SIGN}>+ </span>
-            {line}
-          </div>
-        ))}
+        {words.before.map((segments, index) => row(segments, "-", index))}
+        {words.after.map((segments, index) => row(segments, "+", index))}
       </div>
     </div>
   );
@@ -171,6 +183,8 @@ const REMOVED: CSSProperties = { background: "rgb(239 68 68 / 0.12)" };
 const REMOVED_SIGN: CSSProperties = { color: "rgb(220 38 38)" };
 const ADDED: CSSProperties = { background: "rgb(16 185 129 / 0.12)" };
 const ADDED_SIGN: CSSProperties = { color: "rgb(5 150 105)" };
+const REMOVED_WORD: CSSProperties = { background: "rgb(239 68 68 / 0.3)", color: "inherit" };
+const ADDED_WORD: CSSProperties = { background: "rgb(16 185 129 / 0.3)", color: "inherit" };
 
 /**
  * A comment's text. Given the line or lines it was left on, its ```suggestion
