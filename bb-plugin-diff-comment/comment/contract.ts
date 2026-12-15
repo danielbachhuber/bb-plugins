@@ -52,6 +52,7 @@ export const githubThreadSchema = z.object({
   side: sideSchema,
   line: z.number().int().nullable(),
   anchor: anchorSchema.nullable(),
+  lines: z.array(z.string()).nullable(),
   resolved: z.boolean(),
   outdated: z.boolean(),
   comments: z.array(githubCommentSchema),

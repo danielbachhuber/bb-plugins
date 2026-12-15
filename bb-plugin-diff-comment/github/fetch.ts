@@ -22,7 +22,7 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $af
       reviewThreads(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id isResolved isOutdated path line originalLine diffSide subjectType
+          id isResolved isOutdated path line originalLine startLine originalStartLine diffSide subjectType
           comments(first: 50) {
             nodes { id url body createdAt state author { login } diffHunk viewerCanUpdate viewerDidAuthor }
           }

@@ -104,6 +104,16 @@ describe("toThread", () => {
     expect(editable({ viewerCanUpdate: true, viewerDidAuthor: true })).toBe(true);
   });
 
+  it("reads every line of a comment on a range", () => {
+    expect(toThread(raw()).lines).toEqual(["  const c = 4;"]);
+    expect(toThread(raw({ startLine: 11 })).lines).toEqual(["  const b = 3;", "  const c = 4;"]);
+    expect(toThread(raw({ startLine: 10 })).lines).toEqual([
+      "  const a = 1;",
+      "  const b = 3;",
+      "  const c = 4;",
+    ]);
+  });
+
   it("falls back to the original line when GitHub no longer places it", () => {
     expect(toThread(raw({ line: null, originalLine: 9, isOutdated: true })).line).toBe(9);
   });

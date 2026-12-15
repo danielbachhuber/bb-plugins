@@ -123,6 +123,7 @@ function thread(overrides: Partial<GithubThread> = {}): GithubThread {
     side: "new",
     line: 3,
     anchor: { text: "const c = 3;", before: "const b = 2;", after: null },
+    lines: ["const c = 3;"],
     resolved: false,
     outdated: false,
     comments: [

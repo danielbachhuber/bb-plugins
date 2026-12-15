@@ -42,6 +42,12 @@ export interface GithubThread {
   line: number | null;
   /** The line's text and the line above it, read from the diff hunk. */
   anchor: AnchorContext | null;
+  /**
+   * The text of every line the thread covers, read from the diff hunk: one
+   * line, or several for a comment on a range. A ```suggestion replaces these.
+   * Null when the hunk does not hold them.
+   */
+  lines: string[] | null;
   resolved: boolean;
   /** GitHub's own judgement that the code changed under it on a later push. */
   outdated: boolean;
@@ -63,6 +69,9 @@ export interface RawThread {
   path: string;
   line: number | null;
   originalLine: number | null;
+  /** The first line of a comment on a range; null for a single line. */
+  startLine?: number | null;
+  originalStartLine?: number | null;
   diffSide: "LEFT" | "RIGHT";
   subjectType?: "LINE" | "FILE" | null;
   comments: {
@@ -87,6 +96,17 @@ export interface RawThread {
  * side, which would mean the payload is not what this assumes.
  */
 export function anchorFromHunk(hunk: string, side: Side): AnchorContext | null {
+  const lines = linesFromHunk(hunk, side, 2);
+  if (lines === null) return null;
+  return { text: lines[lines.length - 1]!, before: lines.length > 1 ? lines[0]! : null, after: null };
+}
+
+/**
+ * The last `count` lines on one side of a diff hunk, oldest first, or fewer
+ * when the hunk starts sooner. Returns null when the hunk does not end on
+ * that side.
+ */
+export function linesFromHunk(hunk: string, side: Side, count: number): string[] | null {
   const lines = hunk.split("\n").filter((line) => !line.startsWith("@@"));
   // A hunk may end with "\ No newline at end of file", or a trailing newline,
   // and neither is a line of the file.
@@ -98,15 +118,19 @@ export function anchorFromHunk(hunk: string, side: Side): AnchorContext | null {
   const last = lines[lines.length - 1];
   if (last === undefined || !onSide(last)) return null;
 
-  let before: string | null = null;
-  for (let index = lines.length - 2; index >= 0; index -= 1) {
+  const found: string[] = [];
+  for (let index = lines.length - 1; index >= 0 && found.length < count; index -= 1) {
     const candidate = lines[index]!;
-    if (!onSide(candidate)) continue;
-    before = candidate.slice(1);
-    break;
+    if (onSide(candidate)) found.unshift(candidate.slice(1));
   }
+  return found;
+}
 
-  return { text: last.slice(1), before, after: null };
+/** How many lines a thread covers: more than one for a comment on a range. */
+function span(raw: RawThread): number {
+  const [start, end] =
+    raw.line !== null ? [raw.startLine, raw.line] : [raw.originalStartLine, raw.originalLine];
+  return start != null && end !== null && end >= start ? end - start + 1 : 1;
 }
 
 export function toThread(raw: RawThread): GithubThread {
@@ -119,6 +143,7 @@ export function toThread(raw: RawThread): GithubThread {
     side,
     line: fileLevel ? null : (raw.line ?? raw.originalLine),
     anchor: fileLevel || first === undefined ? null : anchorFromHunk(first.diffHunk, side),
+    lines: fileLevel || first === undefined ? null : linesFromHunk(first.diffHunk, side, span(raw)),
     resolved: raw.isResolved,
     outdated: raw.isOutdated,
     comments: raw.comments.nodes.map((node) => ({

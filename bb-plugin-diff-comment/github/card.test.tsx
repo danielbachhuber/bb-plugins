@@ -63,6 +63,7 @@ function thread(comments: GithubComment[]): GithubThread {
     side: "new",
     line: 18,
     anchor: { text: "  return gear.teeth * ratio;", before: null, after: null },
+    lines: ["  return gear.teeth * ratio;"],
     resolved: false,
     outdated: false,
     comments,
@@ -79,6 +80,14 @@ describe("GithubThreadCard", () => {
       />,
     );
     expect(button(scope, "Edit")).toBeNull();
+  });
+
+  it("draws a suggestion as a change to the commented line", async () => {
+    const body = "Use the field.\n```suggestion\n  return gear.teethCount * ratio;\n```\n";
+    const scope = await render(<GithubThreadCard thread={thread([comment({ body })])} number={42} />);
+    expect(scope.textContent).toContain("Suggested change");
+    expect(scope.textContent).toContain("-   return gear.teeth * ratio;");
+    expect(scope.textContent).toContain("+   return gear.teethCount * ratio;");
   });
 
   it("saves the new text to GitHub and shows it", async () => {

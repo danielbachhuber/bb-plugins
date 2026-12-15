@@ -140,18 +140,20 @@ class MarkdownBoundary extends Component<{ text: string; children: ReactNode }, 
 }
 
 /**
- * A ```suggestion block drawn as GitHub draws it: the commented line as it is,
- * then the lines suggested in its place.
+ * A ```suggestion block drawn as GitHub draws it: the commented lines as they
+ * are, then the lines suggested in their place.
  */
-function SuggestedChange({ original, lines }: { original: string; lines: string[] }) {
+function SuggestedChange({ original, lines }: { original: readonly string[]; lines: string[] }) {
   return (
     <div className="my-1 overflow-hidden rounded-md border text-xs">
       <div className="bg-muted/40 border-b px-2 py-1 font-medium">Suggested change</div>
       <div className="font-mono">
-        <div className="px-2 py-0.5 whitespace-pre-wrap" style={REMOVED}>
-          <span className="select-none" style={REMOVED_SIGN}>- </span>
-          {original}
-        </div>
+        {original.map((line, index) => (
+          <div key={`-${index}`} className="px-2 py-0.5 whitespace-pre-wrap" style={REMOVED}>
+            <span className="select-none" style={REMOVED_SIGN}>- </span>
+            {line}
+          </div>
+        ))}
         {lines.map((line, index) => (
           <div key={index} className="px-2 py-0.5 whitespace-pre-wrap" style={ADDED}>
             <span className="select-none" style={ADDED_SIGN}>+ </span>
@@ -171,10 +173,10 @@ const ADDED: CSSProperties = { background: "rgb(16 185 129 / 0.12)" };
 const ADDED_SIGN: CSSProperties = { color: "rgb(5 150 105)" };
 
 /**
- * A comment's text. Given the line it was left on, its ```suggestion blocks
- * show as a change to that line rather than as code.
+ * A comment's text. Given the line or lines it was left on, its ```suggestion
+ * blocks show as a change to them rather than as code.
  */
-export function Body({ text, original }: { text: string; original?: string }) {
+export function Body({ text, original }: { text: string; original?: string | readonly string[] }) {
   if (original !== undefined) {
     const parts = splitSuggestions(text);
     if (parts.some((part) => part.kind === "suggestion")) {
@@ -184,7 +186,11 @@ export function Body({ text, original }: { text: string; original?: string }) {
             part.kind === "markdown" ? (
               <Markdown key={index} content={part.text} />
             ) : (
-              <SuggestedChange key={index} original={original} lines={part.lines} />
+              <SuggestedChange
+                key={index}
+                original={typeof original === "string" ? [original] : original}
+                lines={part.lines}
+              />
             ),
           )}
         </MarkdownBoundary>

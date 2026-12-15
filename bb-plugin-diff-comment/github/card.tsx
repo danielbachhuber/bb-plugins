@@ -30,10 +30,13 @@ export interface GithubThreadCardProps {
 function CommentRow({
   comment,
   at,
+  original,
   onEdit,
 }: {
   comment: GithubComment;
   at: number;
+  /** The lines a ```suggestion replaces, when GitHub can apply one. */
+  original?: readonly string[];
   onEdit?: (commentId: string, body: string) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -80,7 +83,7 @@ function CommentRow({
         />
       ) : (
         <div className="px-3 pb-2.5">
-          <Body text={body} />
+          <Body text={body} original={original} />
         </div>
       )}
     </div>
@@ -90,6 +93,8 @@ function CommentRow({
 export function GithubThreadCard({ thread, number, onEdit, now }: GithubThreadCardProps) {
   const url = threadUrl(thread);
   const at = now ?? Date.now();
+  // GitHub applies a suggestion only to new code, as on a local comment.
+  const original = thread.side === "new" ? (thread.lines ?? undefined) : undefined;
 
   return (
     <Shell>
@@ -106,7 +111,7 @@ export function GithubThreadCard({ thread, number, onEdit, now }: GithubThreadCa
         ) : null}
       </Header>
       {thread.comments.map((comment) => (
-        <CommentRow key={comment.id} comment={comment} at={at} onEdit={onEdit} />
+        <CommentRow key={comment.id} comment={comment} at={at} original={original} onEdit={onEdit} />
       ))}
     </Shell>
   );
