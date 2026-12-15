@@ -551,11 +551,11 @@ export interface ReviewListViewProps {
 }
 
 /**
- * The runs drawn in the right-hand column: requests not yet waiting too long,
- * drafts, and requests put off until later. The left column keeps what is on
- * you now.
+ * The runs drawn in the right-hand column: drafts and requests put off until
+ * later. The left column keeps every request you could review now, the ones
+ * waiting too long first.
  */
-const SIDE_RUNS = ["to-review", "drafts", "snoozed"];
+const SIDE_RUNS = ["drafts", "snoozed"];
 
 export function ReviewListView({
   listing,

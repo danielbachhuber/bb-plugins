@@ -58,10 +58,10 @@ runs the thread on the pull request's own branch.
 ![The Reviews page: a request waiting too long, one with a review thread and a note, and a fresh one with two new comments](screenshots/review-list--baseline.png)
 
 The **Reviews** page lists every open pull request waiting on a review from
-you or one of your teams, in two columns. The left column holds what is on
-you now: re-reviews, requests older than **Stale after**, and reviews with a
-thread under way. The right column holds the rest of the requests, drafts,
-and snoozed requests. **Start review** starts a review thread in a new
+you or one of your teams, in two columns. The left column holds every request you
+could review now: re-reviews, requests older than **Stale after**, reviews
+with a thread under way, then the rest of the requests. The right column
+holds drafts and snoozed requests. **Start review** starts a review thread in a new
 worktree, **Snooze** moves a request to the Snoozed section until a day you
 pick, and **Batch** starts several reviews at once.
 
