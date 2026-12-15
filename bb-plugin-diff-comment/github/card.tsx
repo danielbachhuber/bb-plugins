@@ -1,15 +1,16 @@
 // A GitHub review thread, drawn on the diff where it was left.
 //
-// Replying and resolving happen on GitHub, through the link in the header, so
-// there is one copy of the conversation. Editing is the exception: a comment
-// the viewer wrote, pending or submitted, can be rewritten in
-// place, because that changes the one copy rather than adding a second.
+// Replying happens on GitHub, through the link in the header, so there is one
+// copy of the conversation. Editing and resolving are the exceptions: a
+// comment the viewer wrote, pending or submitted, can be rewritten in place,
+// and a thread can be marked resolved, because each changes the one copy
+// rather than adding a second.
 import { useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { GithubIcon } from "@hugeicons/core-free-icons";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { Body, BodyEditor, Header, Shell } from "@/comment/cards";
+import { Body, BodyEditor, Footer, Header, Shell } from "@/comment/cards";
 import { relativeTime } from "@/comment/time";
 import type { GithubComment, GithubThread } from "./threads";
 import { threadUrl } from "./threads";
@@ -23,6 +24,11 @@ export interface GithubThreadCardProps {
    * the viewer edit; rejects with the reason GitHub refused.
    */
   onEdit?: (commentId: string, body: string) => Promise<void>;
+  /**
+   * Marks the thread resolved on GitHub. Offered when GitHub lets the viewer
+   * resolve it; rejects with the reason GitHub refused.
+   */
+  onResolve?: () => Promise<void>;
   /** Injected so a story can pin "3 days ago". */
   now?: number;
 }
@@ -90,7 +96,31 @@ function CommentRow({
   );
 }
 
-export function GithubThreadCard({ thread, number, onEdit, now }: GithubThreadCardProps) {
+function ResolveButton({ onResolve }: { onResolve: () => Promise<void> }) {
+  const [state, setState] = useState<{ phase: "idle" | "resolving" } | { phase: "error"; message: string }>({ phase: "idle" });
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={state.phase === "resolving"}
+        onClick={() => {
+          setState({ phase: "resolving" });
+          onResolve().catch((error: unknown) =>
+            setState({ phase: "error", message: error instanceof Error ? error.message : String(error) }),
+          );
+        }}
+      >
+        {state.phase === "resolving" ? "Resolving…" : "Mark resolved"}
+      </Button>
+      {state.phase === "error" ? (
+        <span className="text-destructive min-w-0 text-xs">Couldn't resolve: {state.message}</span>
+      ) : null}
+    </>
+  );
+}
+
+export function GithubThreadCard({ thread, number, onEdit, onResolve, now }: GithubThreadCardProps) {
   const url = threadUrl(thread);
   const at = now ?? Date.now();
   // GitHub applies a suggestion only to new code, as on a local comment.
@@ -113,6 +143,11 @@ export function GithubThreadCard({ thread, number, onEdit, now }: GithubThreadCa
       {thread.comments.map((comment) => (
         <CommentRow key={comment.id} comment={comment} at={at} original={original} onEdit={onEdit} />
       ))}
+      {onResolve !== undefined ? (
+        <Footer>
+          <ResolveButton onResolve={onResolve} />
+        </Footer>
+      ) : null}
     </Shell>
   );
 }

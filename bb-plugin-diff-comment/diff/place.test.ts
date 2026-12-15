@@ -139,6 +139,7 @@ describe("placeThreads", () => {
       anchor: { text: "b", before: "a", after: null },
       lines: ["b"],
       resolved: false,
+      resolvable: true,
       outdated: false,
       comments: [
         {

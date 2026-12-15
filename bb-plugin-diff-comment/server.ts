@@ -34,7 +34,7 @@ import {
 } from "./comment/store";
 import type { Comment, CommentState } from "./comment/types";
 import type { Anchored } from "./comment/anchor";
-import { addDraftComment, editReviewComment, fetchFiles, fetchReview, pullRequestRef } from "./github/fetch";
+import { addDraftComment, editReviewComment, fetchFiles, fetchReview, pullRequestRef, resolveReviewThread } from "./github/fetch";
 import { draftBody, reviewTarget, type PullFile } from "./github/patch";
 import { githubPath, type GithubReview } from "./github/threads";
 
@@ -413,6 +413,14 @@ export default async function plugin(bb: BbPluginApi) {
       const { showGithub, ghPath } = await settings.get();
       if (showGithub !== "on") throw new Error("GitHub review comments are turned off.");
       await editReviewComment(ghFor(ghPath), commentId, body);
+      reviews.forget(threadId);
+      return { ok: true as const };
+    },
+
+    github_resolve: async ({ threadId, reviewThreadId }) => {
+      const { showGithub, ghPath } = await settings.get();
+      if (showGithub !== "on") throw new Error("GitHub review comments are turned off.");
+      await resolveReviewThread(ghFor(ghPath), reviewThreadId);
       reviews.forget(threadId);
       return { ok: true as const };
     },

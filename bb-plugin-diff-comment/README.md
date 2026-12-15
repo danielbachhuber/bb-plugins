@@ -98,10 +98,14 @@ it, the review stays in chat.
 
 When the thread has an open pull request, its unresolved review threads show
 on the diff too, under the lines they were left on, beside your own comments.
-Each card shows the conversation and links to it on GitHub, where you reply or
-resolve. A `suggestion` block on a line of new code shows as a change, the
-commented lines as they are and then the suggested lines, with the words it
-changes highlighted, as GitHub draws it.
+Each card shows the conversation and links to it on GitHub, where you reply.
+**Mark resolved**, under the last comment, resolves the thread on GitHub with
+one `gh api graphql` call, and the card leaves the diff. It shows only when
+GitHub lets you resolve the thread, so not on a draft in an unsubmitted
+review. If GitHub refuses, the reason shows beside the button. A `suggestion`
+block on a line of new code shows as a change, the commented lines as they are
+and then the suggested lines, with the words it changes highlighted, as GitHub
+draws it.
 A draft on your own review that you have not submitted yet is marked
 **Pending**, since only you can see it. Each comment you wrote, pending or
 submitted, has an **Edit** button that rewrites it on GitHub in

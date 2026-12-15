@@ -22,7 +22,7 @@ const THREADS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $af
       reviewThreads(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes {
-          id isResolved isOutdated path line originalLine startLine originalStartLine diffSide subjectType
+          id isResolved viewerCanResolve isOutdated path line originalLine startLine originalStartLine diffSide subjectType
           comments(first: 50) {
             nodes { id url body createdAt state author { login } diffHunk viewerCanUpdate viewerDidAuthor }
           }
@@ -208,5 +208,25 @@ export async function editReviewComment(gh: GhRunner, id: string, body: string):
   }
   if (result.data?.updatePullRequestReviewComment?.pullRequestReviewComment == null) {
     throw new Error("GitHub did not update the comment");
+  }
+}
+
+const RESOLVE_THREAD = `mutation($id: ID!) {
+  resolveReviewThread(input: { threadId: $id }) {
+    thread { id isResolved }
+  }
+}`;
+
+/** Mark a review thread resolved: one GraphQL call. */
+export async function resolveReviewThread(gh: GhRunner, id: string): Promise<void> {
+  const result = JSON.parse(await gh.run(["api", "graphql", "-f", `query=${RESOLVE_THREAD}`, "-f", `id=${id}`])) as {
+    data?: { resolveReviewThread?: { thread?: { id: string; isResolved: boolean } | null } | null };
+    errors?: Array<{ message: string }>;
+  };
+  if (result.errors !== undefined && result.errors.length > 0) {
+    throw new Error(result.errors.map((error) => error.message).join("; "));
+  }
+  if (result.data?.resolveReviewThread?.thread?.isResolved !== true) {
+    throw new Error("GitHub did not resolve the thread");
   }
 }

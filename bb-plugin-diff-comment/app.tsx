@@ -232,6 +232,14 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
                     () => engine?.refresh(),
                   )
           }
+          onResolve={
+            threadId === undefined || !thread.resolvable
+              ? undefined
+              : () =>
+                  rpc("github_resolve", { threadId: decodeURIComponent(threadId), reviewThreadId: thread.id }).then(
+                    () => engine?.refresh(),
+                  )
+          }
         />
       ));
     },

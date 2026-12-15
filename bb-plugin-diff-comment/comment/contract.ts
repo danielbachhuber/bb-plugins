@@ -54,6 +54,7 @@ export const githubThreadSchema = z.object({
   anchor: anchorSchema.nullable(),
   lines: z.array(z.string()).nullable(),
   resolved: z.boolean(),
+  resolvable: z.boolean(),
   outdated: z.boolean(),
   comments: z.array(githubCommentSchema),
 });
@@ -159,6 +160,11 @@ export const rpcShape = {
       commentId: z.string().min(1),
       body: z.string().trim().min(1).max(MAX_BODY),
     }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  /** Mark a review thread resolved on GitHub. */
+  github_resolve: {
+    input: z.object({ threadId: z.string().min(1), reviewThreadId: z.string().min(1) }),
     output: z.object({ ok: z.literal(true) }),
   },
   /**

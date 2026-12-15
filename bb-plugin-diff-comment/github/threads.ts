@@ -49,6 +49,8 @@ export interface GithubThread {
    */
   lines: string[] | null;
   resolved: boolean;
+  /** Whether GitHub lets the viewer mark the thread resolved. */
+  resolvable: boolean;
   /** GitHub's own judgement that the code changed under it on a later push. */
   outdated: boolean;
   comments: GithubComment[];
@@ -65,6 +67,7 @@ export interface GithubReview {
 export interface RawThread {
   id: string;
   isResolved: boolean;
+  viewerCanResolve?: boolean;
   isOutdated: boolean;
   path: string;
   line: number | null;
@@ -145,6 +148,7 @@ export function toThread(raw: RawThread): GithubThread {
     anchor: fileLevel || first === undefined ? null : anchorFromHunk(first.diffHunk, side),
     lines: fileLevel || first === undefined ? null : linesFromHunk(first.diffHunk, side, span(raw)),
     resolved: raw.isResolved,
+    resolvable: raw.viewerCanResolve === true,
     outdated: raw.isOutdated,
     comments: raw.comments.nodes.map((node) => ({
       id: node.id,

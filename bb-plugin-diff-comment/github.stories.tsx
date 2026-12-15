@@ -31,6 +31,7 @@ function thread(overrides: Partial<GithubThread> & Pick<GithubThread, "id" | "co
     anchor: { text: "  return gear.teeth * ratio;", before: null, after: null },
     lines: ["  return gear.teeth * ratio;"],
     resolved: false,
+    resolvable: true,
     outdated: false,
     ...overrides,
   };
@@ -81,10 +82,10 @@ function Frame({ children, width = 640 }: { children: ReactNode; width?: number 
   return <div style={{ width, padding: 16 }}>{children}</div>;
 }
 
-/** A review thread on the diff: the comment and its reply, with a link to answer on GitHub. */
+/** A review thread on the diff: the comment and its reply, with Mark resolved and a link to answer on GitHub. */
 export const ThreadOnTheDiff = () => (
   <Frame>
-    <GithubThreadCard thread={conversation} number={42} now={NOW} />
+    <GithubThreadCard thread={conversation} number={42} now={NOW} onResolve={async () => {}} />
   </Frame>
 );
 

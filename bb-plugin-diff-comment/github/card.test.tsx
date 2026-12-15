@@ -65,6 +65,7 @@ function thread(comments: GithubComment[]): GithubThread {
     anchor: { text: "  return gear.teeth * ratio;", before: null, after: null },
     lines: ["  return gear.teeth * ratio;"],
     resolved: false,
+    resolvable: true,
     outdated: false,
     comments,
   };
@@ -117,5 +118,25 @@ describe("GithubThreadCard", () => {
 
     expect(scope.querySelector("textarea")!.value).toBe("Changed.");
     expect(scope.textContent).toContain("Resource not accessible");
+  });
+
+  it("offers Mark resolved only when it can resolve, and resolves on click", async () => {
+    const without = await render(<GithubThreadCard thread={thread([comment({})])} number={42} />);
+    expect(button(without, "Mark resolved")).toBeNull();
+
+    const onResolve = vi.fn(async () => {});
+    const scope = await render(<GithubThreadCard thread={thread([comment({})])} number={42} onResolve={onResolve} />);
+    await act(async () => button(scope, "Mark resolved")!.click());
+    expect(onResolve).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why when GitHub refuses to resolve", async () => {
+    const onResolve = vi.fn(async () => {
+      throw new Error("Resource not accessible");
+    });
+    const scope = await render(<GithubThreadCard thread={thread([comment({})])} number={42} onResolve={onResolve} />);
+    await act(async () => button(scope, "Mark resolved")!.click());
+    expect(scope.textContent).toContain("Couldn't resolve: Resource not accessible");
+    expect(button(scope, "Mark resolved")).not.toBeNull();
   });
 });
