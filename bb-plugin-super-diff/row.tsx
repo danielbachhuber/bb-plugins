@@ -32,7 +32,16 @@ export type ConcernLink = { number: number | null; title: string; viewed: number
 /** `side` is "old" for a removed line, whose `line` is its old-side number. */
 export type Explaining = { path: string; line: number; side: LineSide; requestedAt: string };
 
-export type Loaded = { environmentId: string; files: FileEntry[]; patches: Map<string, string>; target: Target };
+export type Loaded = {
+  environmentId: string;
+  files: FileEntry[];
+  patches: Map<string, string>;
+  target: Target;
+  /** The commit bb compared against, as its file listing returned it; null for uncommitted changes. */
+  mergeBaseRef?: string | null;
+  /** The repository's absolute path, as its file listing returned it. */
+  rootPath?: string | null;
+};
 
 /** What Super Diff knows about one thread's diff target. Loaded from the server; the toggle is kept in memory. */
 export type ThreadState =

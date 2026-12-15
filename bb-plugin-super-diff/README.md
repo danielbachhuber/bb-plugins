@@ -26,6 +26,10 @@ Under each concern's explanation is a list of its files, each with one line on w
 
 The agent writes a note for each line a reviewer might misread, and the note sits in the diff under that line, removed lines included. Each concern lists its notes, and clicking one jumps to it. To ask about any other line, hover it and click the sparkle beside its line number, **Explain this line**. A hidden side chat of the thread writes the note, so the thread's agent is not interrupted.
 
+### Markdown files rendered
+
+A markdown file's card has a **Diff | Preview** switch beside its line counts. **Preview** shows the file as bb renders markdown, with its relative links and images resolved from the workspace. It reads the file once, through bb's git plugin, when you switch to it. Notes stay on **Diff**, since each one sits under a line.
+
 ### A warning when the diff moves on
 
 ![The row tinted amber with "Out of date · 2 files added, 2 files changed" and a Regenerate button, and concern 1 marked "2 changed"](screenshots/super-diff--out-of-date.png)

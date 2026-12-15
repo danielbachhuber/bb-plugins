@@ -9,6 +9,7 @@ import { ExplainTrigger, NoteRows, NotesBox, placeNotes, scrollToNote, type Plac
 import { SuperDiffRow, type ConcernLink, type Explaining, type Loaded, type ThreadState } from "./row";
 import { ConcernHeader } from "./concern";
 import { OutlineList, PatchSkeleton } from "./outline";
+import { MarkdownFilePreview, PreviewPortals, PreviewToggle, isMarkdownPath, usePreviewing, type PreviewSource } from "./markdown-preview";
 import {
   GENERATED_TITLE,
   UNGROUPED_TITLE,
@@ -104,7 +105,13 @@ function patchKey(environmentId: string, target: Target, file: FileEntry): strin
 type PatchRow = { outcome: "available"; patch: { path: string; patch: string } } | { outcome: string };
 
 async function loadDiff({ environmentId, target }: DiffContext): Promise<Loaded> {
-  const listing = await callRpc<{ outcome: string; files?: FileEntry[]; initialPatches?: { path: string; patch: string }[] }>(
+  const listing = await callRpc<{
+    outcome: string;
+    files?: FileEntry[];
+    initialPatches?: { path: string; patch: string }[];
+    mergeBaseRef?: string | null;
+    repos?: { rootPath: string }[];
+  }>(
     GIT_PLUGIN,
     "files",
     { environmentId, target, ignoreWhitespace: false },
@@ -120,7 +127,7 @@ async function loadDiff({ environmentId, target }: DiffContext): Promise<Loaded>
       if (row.outcome === "available" && "patch" in row) patches.set(row.patch.path, row.patch.patch);
     }
   }
-  return { environmentId, files, patches, target };
+  return { environmentId, files, patches, target, mergeBaseRef: listing.mergeBaseRef ?? null, rootPath: listing.repos?.[0]?.rootPath ?? null };
 }
 
 /** bb's Viewed marks for a diff: each marked path and the revision it was marked at. */
@@ -287,9 +294,12 @@ function FileCard({
   viewed,
   onViewedChange,
   onExplain,
+  preview,
   deferred = false,
 }: {
   file: FileEntry;
+  /** Where a markdown file's preview reads from; null when it can't be previewed. */
+  preview: PreviewSource | null;
   index: number;
   patch: string | undefined;
   /** Not drawn yet: the list draws its cards a few at a time, and shows grey lines until then. */
@@ -311,6 +321,9 @@ function FileCard({
     [onExplain, file.path],
   );
   const label = file.previousPath && file.previousPath !== file.path ? `${file.previousPath} -> ${file.path}` : file.path;
+  const canPreview = preview !== null && isMarkdownPath(file.path) && !file.binary;
+  const [previewing, setPreviewing] = usePreviewing(file.path);
+  const showPreview = canPreview && previewing;
   return (
     <div data-index={index} style={{ paddingBottom: 8 }}>
       <div className="overflow-clip rounded-lg border border-border bg-background">
@@ -333,6 +346,16 @@ function FileCard({
               </span>
             </span>
             <span className="flex shrink-0 items-center gap-1">
+              {canPreview ? (
+                <PreviewToggle
+                  on={previewing}
+                  label={label}
+                  onChange={(on) => {
+                    setPreviewing(on);
+                    if (collapsed) setCollapsed(file.path, false);
+                  }}
+                />
+              ) : null}
               <span className="whitespace-nowrap text-xs">
                 <span className="text-diff-added">+{file.additions}</span>{" "}
                 <span className="text-diff-removed">-{file.deletions}</span>
@@ -341,7 +364,11 @@ function FileCard({
             </span>
           </div>
         </div>
-        {collapsed ? null : deferred && patch !== undefined ? (
+        {collapsed ? null : showPreview && preview !== null ? (
+          <Boundary>
+            <MarkdownFilePreview source={preview} file={file} />
+          </Boundary>
+        ) : deferred && patch !== undefined ? (
           <PatchSkeleton />
         ) : patch !== undefined ? (
           <Boundary>
@@ -419,7 +446,9 @@ function GroupedList({
   memory,
   explaining,
   onExplain,
+  threadId,
 }: {
+  threadId: string;
   data: Loaded;
   stored: StoredSuperDiff;
   split: boolean;
@@ -432,6 +461,13 @@ function GroupedList({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const groups = useMemo(() => buildGroups(stored, data.files), [stored, data]);
+  const preview = useMemo<PreviewSource | null>(
+    () =>
+      data.rootPath == null
+        ? null
+        : { threadId, environmentId: data.environmentId, target: data.target, mergeBaseRef: data.mergeBaseRef ?? null, rootPath: data.rootPath },
+    [threadId, data],
+  );
   const notes = useMemo(() => {
     const order = groups.flatMap((group) => group.files.map((file) => file.path));
     const fromAgent = stored.submission.annotations.map((note, index) => ({ ...note, id: `note-${index}` }));
@@ -632,6 +668,7 @@ function GroupedList({
                 viewed={viewed === null || file.revision === undefined ? null : viewed.has(file.path)}
                 onViewedChange={toggleViewed}
                 onExplain={onExplain}
+                preview={preview}
                 deferred={index > revealed}
               />
             ))}
@@ -1174,6 +1211,7 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
     listRoot?.render(
       <GroupedList
         key={key}
+        threadId={threadId}
         data={state.data}
         stored={state.stored}
         split={split}
@@ -1218,6 +1256,7 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
 }
 
 export default definePluginApp((app) => {
+  app.slots.experimental_appOverlay({ id: "markdown-preview", component: PreviewPortals });
   app.contentScripts.register({
     id: "super-diff-grouped-list",
     mount({ pluginId, signal }) {
