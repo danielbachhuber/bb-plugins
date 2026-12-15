@@ -92,6 +92,9 @@ let mounted: { lifecycle: { unmount: () => void } } | null = null;
 afterEach(() => {
   mounted?.lifecycle.unmount();
   mounted = null;
+  // The panel keeps its last listing in localStorage, so a test would
+  // otherwise start from the rows the one before it drew.
+  window.localStorage.clear();
 });
 
 /**
@@ -419,6 +422,8 @@ describe("tiers", () => {
       const banner = row.querySelector("[data-tone]");
       const found = banner ? [banner.getAttribute("data-tone"), banner.textContent] : null;
       slot.lifecycle.unmount();
+      // Otherwise the next render starts from this one's stored listing.
+      window.localStorage.clear();
       return found;
     };
     expect(await bannerOf({ flags: ["conflict", "ci-pending"], baseRefName: "main" })).toEqual([

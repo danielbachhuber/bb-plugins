@@ -26,11 +26,6 @@ updates:
       # plugin starter files write the pin. Each plugin keeps it as
       # `bb plugin types` sets it, so a bump here only moves it away from bb's.
       - dependency-name: "tailwind-merge"
-      # @testing-library/jest-dom's matcher types do not merge with Vitest 5's,
-      # which fails bb-plugin-super-diff-v1's typecheck. Lift this once jest-dom
-      # ships a fix: https://github.com/danielbachhuber/bb-plugins/issues/74
-      - dependency-name: "vitest"
-        versions: [">=5.0.0"]
       # TypeScript 7 drops the JavaScript compiler API that bb-plugin-super-diff-v1
       # uses at runtime to parse test files. Lift this once Super Diff no longer
       # needs it: https://github.com/danielbachhuber/bb-plugins/issues/78

@@ -85,6 +85,9 @@ let mounted: { lifecycle: { unmount: () => void } } | null = null;
 afterEach(() => {
   mounted?.lifecycle.unmount();
   mounted = null;
+  // The panel keeps its last listing in localStorage, so a test would
+  // otherwise start from the rows the one before it drew.
+  window.localStorage.clear();
 });
 
 /**
