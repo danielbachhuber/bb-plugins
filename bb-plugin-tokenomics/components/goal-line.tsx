@@ -1,6 +1,7 @@
 // The goal at the top of the Tokenomics popover, and the donut on its header
 // button and beside each sidebar row. Resting on a sidebar row opens a
-// card with the "Done is" list, the estimate, and what the goal has used.
+// card with the thread's full title, the "Done is" list, the estimate, and
+// what the goal has used.
 import { useEffect, useRef, useState } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
@@ -304,6 +305,20 @@ export interface SidebarMark {
 
 /** bb's sidebar row, whose hover opens the goal card. */
 const ROW_SELECTOR = ".bb-sidebar-hover-actions-row";
+/** The row's title, whose `title` attribute holds the full text the row truncates. */
+const ROW_TITLE_SELECTOR = ".bb-thread-title";
+
+/** The full thread title from bb's sidebar row, or null outside one. */
+function rowTitleOf(element: Element | null): string | null {
+  const title = element?.closest(ROW_SELECTOR)?.querySelector(ROW_TITLE_SELECTOR);
+  const text = (title?.getAttribute("title") || title?.textContent || "").trim();
+  return text === "" ? null : text;
+}
+
+/** The thread's full title over the card, in a band apart from the goal. */
+export function CardTitleBand({ title }: { title: string }) {
+  return <div className="border-b border-border bg-muted/50 px-3 py-2 text-xs font-medium leading-snug text-foreground">{title}</div>;
+}
 
 /**
  * The segmented donut at the end of a sidebar row. Resting anywhere on the
@@ -315,6 +330,7 @@ export function SidebarGoalMark({
   state = "none",
   loadGoal,
   onOpenThread,
+  title: givenTitle,
   defaultOpen = false,
 }: {
   mark: SidebarMark;
@@ -322,15 +338,21 @@ export function SidebarGoalMark({
   state?: BbRowState;
   loadGoal?: () => Promise<GoalViewData | null>;
   onOpenThread?: () => void;
+  /** The thread's title; read from bb's sidebar row on open when not given, as in the app. */
+  title?: string;
   defaultOpen?: boolean;
 }) {
   const [goal, setGoal] = useState<GoalViewData | null>(null);
+  const [rowTitle, setRowTitle] = useState<string | null>(null);
   const { open, onOpenChange, hover } = useHoverOpen({
     defaultOpen,
     onOpen: () => {
+      // Read on each open, since the thread may have been renamed.
+      setRowTitle(rowTitleOf(trigger.current));
       loadGoal?.().then(setGoal, () => undefined);
     },
   });
+  const title = givenTitle ?? rowTitle;
   const archived = state === "archived";
   const activity = ROW_STATES[state].activity;
   // Resting anywhere on the row opens the card, not only on the donut.
@@ -388,11 +410,14 @@ export function SidebarGoalMark({
         side="right"
         align="start"
         sideOffset={10}
-        className="w-[320px] p-3"
+        className="w-[320px] overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
         {...hover}
       >
-        {goal === null ? <span className="text-xs text-muted-foreground">{mark.label}</span> : <GoalCard goal={goal} activity={activity} />}
+        {title === null ? null : <CardTitleBand title={title} />}
+        <div className="p-3">
+          {goal === null ? <span className="text-xs text-muted-foreground">{mark.label}</span> : <GoalCard goal={goal} activity={activity} />}
+        </div>
       </PopoverContent>
     </Popover>
   );

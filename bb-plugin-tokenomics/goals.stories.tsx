@@ -218,11 +218,16 @@ export const SidebarMarks = () => (
   </StoryCard>
 );
 
-/** Resting on the donut opens the goal's card beside the sidebar, here while the thread works. */
+const HOVERED_TITLE = "Dev #42: Export the widget list to CSV from the toolbar, keeping the saved column order";
+
+/** Resting on the donut opens the goal's card beside the sidebar, here while the thread works, with the thread's full title the row truncates. */
 export const SidebarMarkHovered = () => (
-  <div data-screenshot-frame className="h-[420px] w-[640px] bg-background p-6">
-    <div className="flex w-[260px] items-center rounded-md bg-muted px-2 py-1.5 text-sm">
-      <span className="min-w-0 flex-1 truncate">Widgets: export the list to CSV</span>
+  <div data-screenshot-frame className="h-[460px] w-[640px] bg-background p-6">
+    {/* bb's row classes, so the card reads the title from the row as it does in the app. */}
+    <div className="bb-sidebar-hover-actions-row flex w-[260px] items-center rounded-md bg-muted px-2 py-1.5 text-sm">
+      <span className="bb-thread-title min-w-0 flex-1 truncate" title={HOVERED_TITLE}>
+        {HOVERED_TITLE}
+      </span>
       <SidebarGoalMark mark={{ label: TASK.label!, stages: 3, reached: 1, outcome: null, left: TASK.left }} state="runtime" loadGoal={async () => TASK} defaultOpen />
     </div>
   </div>

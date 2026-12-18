@@ -101,7 +101,8 @@ failed turn, including one bb will retry after a provider error, shows bb's
 icon alone, without the donut; a plain queued message keeps the donut. The
 header donut and the cards say the same. An exploration's entries are fixed:
 the agent's recommended answer, then your decision. Rest anywhere on a sidebar row
-with a donut for the goal's card. When setting a
+with a donut for the goal's card, headed by the thread's full title, which the
+row cuts short. When setting a
 goal, Claude sees how past threads that started the same way went, from a
 plugin's button, another thread, or neither. Run `/tokenomics-update-goal`, with a goal
 and a level of detail (high or low) after it or not, to set or update the
