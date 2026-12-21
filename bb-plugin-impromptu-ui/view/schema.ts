@@ -404,6 +404,32 @@ export const evidenceSchema = z
   .describe("What backs one claim in the item's proposed text, marked where the claim appears.");
 export type Evidence = z.infer<typeof evidenceSchema>;
 
+export const verdictSchema = z
+  .object({
+    label: z.string().trim().min(1).max(24).describe('A word or two for how the item does on this case: "Strong", "Partly", "No help".'),
+    tone: z.enum(TONES).default("neutral").describe("The cell's color: success for a strong fit, warning for partial, neutral for none, danger for a fit that makes the case worse."),
+  })
+  .describe("How one option does against one of the view's compare cases.");
+export type Verdict = z.infer<typeof verdictSchema>;
+
+export const compareSchema = z
+  .object({
+    criteria: z
+      .array(
+        z.object({
+          id: itemId.describe("What each item's fit names it by."),
+          label: z.string().trim().min(1).max(30).describe('The column heading: "Mobile guest", "Search filters".'),
+        }),
+      )
+      .min(1)
+      .max(5)
+      .describe("The cases or criteria every option is judged against, as columns, in order."),
+  })
+  .describe(
+    "Options side by side against the same cases, as a grid at the top of the side panel: one row per item, one column per case, each cell the item's fit for it. The open item's row is outlined, handled rows are marked, and clicking a row opens its item. For choosing a few of several options judged on the same cases. Needs the cards layout.",
+  );
+export type Compare = z.infer<typeof compareSchema>;
+
 export const itemSchema = z
   .object({
     id: itemId.describe("Stable across republishing, so the user's decision on the item survives it."),
@@ -473,6 +499,10 @@ export const itemSchema = z
       .boolean()
       .default(false)
       .describe("Marks a before and after (two variations) as work already done, for screenshots of what you built rather than a change you propose: its buttons read Looks good and Send note instead of Build it and Send note only."),
+    fit: z
+      .record(z.string(), verdictSchema)
+      .optional()
+      .describe("The item's verdict on each of the view's compare cases, keyed by the case's id. A case left out shows as a dash. Keep the full reasoning in the summary; a cell holds only the verdict."),
     closing: z
       .boolean()
       .default(false)
@@ -527,6 +557,7 @@ export const viewShapeSchema = z
       })
       .optional()
       .describe("The items laid out as the pages they fill, at the top of the side panel: each block sized by its item's meter max and filled by its value. Clicking a block opens its item. Needs the cards layout."),
+    compare: compareSchema.optional(),
     ...dismissLabel,
   });
 
@@ -691,6 +722,26 @@ export const viewSchema = viewShapeSchema
         ),
       );
     }
+    const cases = new Set<string>();
+    if (view.compare !== undefined) {
+      if (view.layout !== "cards") ctx.addIssue({ code: "custom", path: ["compare"], message: 'a compare grid needs the "cards" layout' });
+      view.compare.criteria.forEach((criterion, c) => {
+        if (cases.has(criterion.id)) ctx.addIssue({ code: "custom", path: ["compare", "criteria", c, "id"], message: `duplicate case id "${criterion.id}"` });
+        cases.add(criterion.id);
+      });
+    }
+    view.sections.forEach((section, s) =>
+      section.items.forEach((item, i) => {
+        if (item.fit === undefined) return;
+        const path = ["sections", s, "items", i, "fit"];
+        if (view.compare === undefined) ctx.addIssue({ code: "custom", path, message: "fit needs a compare on the view, listing the cases" });
+        else if (item.closing) ctx.addIssue({ code: "custom", path, message: "a closing step is not a row of the compare grid, so it has no fit" });
+        else
+          for (const id of Object.keys(item.fit)) {
+            if (!cases.has(id)) ctx.addIssue({ code: "custom", path: [...path, id], message: `no compare case "${id}"` });
+          }
+      }),
+    );
   });
 export type View = z.infer<typeof viewSchema>;
 

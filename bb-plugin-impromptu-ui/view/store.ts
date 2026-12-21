@@ -246,8 +246,8 @@ export function changedButClosed(view: View, previous: StoredView | undefined, r
 
 /**
  * The view as a thread sees it. The thread that published it sees all of it;
- * a thread its items name sees only those items, without the page map, which
- * lays out items it does not have.
+ * a thread its items name sees only those items, without the page map or the
+ * compare grid, which lay out items it does not have.
  */
 export function viewFor(stored: StoredView, threadId: string): StoredView {
   if (stored.threadId === threadId) return stored;
@@ -255,7 +255,7 @@ export function viewFor(stored: StoredView, threadId: string): StoredView {
     .map((section) => ({ ...section, items: section.items.filter((item) => item.thread === threadId) }))
     .filter((section) => section.items.length > 0);
   const kept = new Set(sections.flatMap((section) => section.items.map((item) => item.id)));
-  const { map: _map, ...view } = stored.view;
+  const { map: _map, compare: _compare, ...view } = stored.view;
   return {
     ...stored,
     view: { ...view, sections },

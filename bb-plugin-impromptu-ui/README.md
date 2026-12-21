@@ -28,6 +28,7 @@ With Impromptu UI, you can:
 - Done and dismissed rows sink to the bottom, and the agent reads back what you did.
 - A view with the `inline` layout asks one to three questions instead. Click an answer, or type your own and press Enter, without opening the side panel.
   An inline view that holds something only cards can show, such as a status, a draft, or a single button, is published as cards, and `publish` prints a warning naming the field.
+- When you're picking a few of several options judged against the same cases, a grid at the top of the side panel shows every option against every case, each cell colored by how well it fits. The open option's row is outlined, and clicking a row opens it.
 - A last step that depends on the rest, such as a code review's verdict, waits under the rows as a **Then** row until everything above it is handled.
 - Files and links the thread keeps working on, such as a draft email and its screenshot, or the issue and spreadsheet it works from, are pinned as chips at the top of the card. Click a file to open it in bb's file preview, or a link to open it in the browser, and press its × to unpin it. The agent pins one when you ask, and on its own when it edits or rebuilds the same file across turns. It won't pin again one you unpinned unless you ask for it back.
 

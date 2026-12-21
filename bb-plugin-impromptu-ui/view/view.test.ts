@@ -10,7 +10,7 @@ import { dismissLabelOf, fillDraft, fillNote, isQuiet, itemThreads, messageTarge
 import { MIGRATIONS, applyStatus, completedUnanswered, createStore, describeItems, revisedAfterNote, stateAfterAction, viewFor, type StoredView } from "./store.js";
 import { feedbackLabel, feedbackMessage, hasFeedback, imageMime, isBeforeAfter } from "./review.js";
 import { filmstripLabels, shortLabel } from "./review-panel.js";
-import { draftKey, editorDraft, enterAction, firstOpenItem, linkedThreads, mapPages, nextOpenItem, sentDraft, showsResult } from "./view-panel.js";
+import { compareRows, draftKey, editorDraft, enterAction, firstOpenItem, linkedThreads, mapPages, nextOpenItem, sentDraft, showsResult } from "./view-panel.js";
 import { doneTag, failureLine, listRows } from "./list-panel.js";
 import { itemThreadPrompt } from "./thread-prompt.js";
 import { INLINE_REPLY_LABEL } from "./inline.js";
@@ -1006,6 +1006,51 @@ describe("an item shown in another thread", () => {
     const stored = s.publish("thr_grant01", "default", grantSectionThreadsView, null, "2026-03-12T09:51:00Z");
     s.setItem(stored.id, "need", { state: "open", result: { label: "Revise", at: "t", note: "Shorter", sentTo: "thr_need01" } }, "t");
     expect(describeItems(s.linkedTo("thr_need01")[0]!)).toEqual(['[open] need  Need  {In progress}  (Revise, note: "Shorter", sent to thr_need01)']);
+  });
+});
+
+describe("compare", () => {
+  const compare = { criteria: [{ id: "guest", label: "Mobile guest" }, { id: "gift", label: "Gift order" }] };
+  const view = (extra: object = {}, wallets: object = {}) =>
+    JSON.stringify({
+      title: "Which should I develop?",
+      compare,
+      sections: [
+        {
+          items: [
+            { id: "wallets", title: "Wallet buttons first", fit: { guest: { label: "Strong", tone: "success" }, gift: { label: "No help" } }, ...wallets },
+            { id: "gift-mode", title: "A gift toggle", fit: { gift: { label: "Strong", tone: "success" } } },
+            { id: "send", title: "Send your picks", closing: true, summary: "{tally}" },
+          ],
+        },
+      ],
+      ...extra,
+    });
+
+  it("refuses a fit without a compare, for a case it does not list, or on the closing step, and a grid outside cards", () => {
+    expect(parseView(view()).compare!.criteria.map((c) => c.id)).toEqual(["guest", "gift"]);
+    expect(() => parseView(view({ compare: undefined }))).toThrow(/sections\.0\.items\.0\.fit: fit needs a compare on the view/);
+    expect(() => parseView(view({}, { fit: { mobile: { label: "Strong" } } }))).toThrow(/sections\.0\.items\.0\.fit\.mobile: no compare case "mobile"/);
+    expect(() => parseView(view({}, { closing: true, id: "wallets" }))).toThrow(/a closing step is not a row of the compare grid/);
+    expect(() => parseView(view({ compare: { criteria: [{ id: "a", label: "A" }, { id: "a", label: "B" }] } }))).toThrow(/duplicate case id "a"/);
+    expect(() => parseView(view({ layout: "list" }))).toThrow(/a compare grid needs the "cards" layout/);
+  });
+
+  it("gives one row per item but the closing step, a cell per case in order, a dash where there is no verdict, and each item's state", () => {
+    const s = store();
+    const stored = s.publish("thr_one", "choose", parseView(view()), null, "t");
+    s.setItem(stored.id, "gift-mode", { state: "dismissed", result: null }, "t");
+    const rows = compareRows(s.get(stored.id)!);
+    expect(rows.map((row) => [row.item.id, row.state, row.cells.map((cell) => cell && `${cell.label}/${cell.tone}`)])).toEqual([
+      ["wallets", "open", ["Strong/success", "No help/neutral"]],
+      ["gift-mode", "dismissed", [null, "Strong/success"]],
+    ]);
+  });
+
+  it("leaves the grid out for a thread that sees only its own items", () => {
+    const stored = store().publish("thr_one", "choose", parseView(view({}, { thread: "thr_two" })), null, "t");
+    expect(viewFor(stored, "thr_two").view.compare).toBeUndefined();
+    expect(compareRows(stored)).toHaveLength(2);
   });
 });
 

@@ -1,4 +1,4 @@
-import { codeReviewView, dependabotConflictView, grantEvidenceView, grantSectionThreads, grantSectionThreadsView, grantView, groceryView, staplesView, triageView, vendorsView } from "./view/fixtures";
+import { codeReviewView, compareView, dependabotConflictView, grantEvidenceView, grantSectionThreads, grantSectionThreadsView, grantView, groceryView, staplesView, triageView, vendorsView } from "./view/fixtures";
 import { ChangesBlock } from "./view/changes-block";
 import { ListPanel } from "./view/list-panel";
 import type { View } from "./view/schema";
@@ -358,4 +358,19 @@ export function EvidenceEdited() {
 /** The same claims marked on the right side of the split view. */
 export function EvidenceSplit() {
   return <TallPanel focusItemId="need" changesMode="split" />;
+}
+
+/** Options judged against the same cases: the grid above the card shows every option at once, and clicking a row opens it. */
+export function ComparingOptions() {
+  return (
+    <Panel
+      stored={{
+        ...fresh,
+        key: "directions",
+        view: compareView,
+        items: { wallets: { state: "done", result: { label: "Develop", at: "2026-03-12T12:05:00Z" } }, nothing: { state: "dismissed", result: null } },
+      }}
+      focusItemId="one-page"
+    />
+  );
 }

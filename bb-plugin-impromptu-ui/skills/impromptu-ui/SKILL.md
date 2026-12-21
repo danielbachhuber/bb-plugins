@@ -348,6 +348,41 @@ For work that has to fit, such as sections of a two-page document or a word-limi
 - `map` on the view lays the items out as the pages they fill, at the top of the side panel: each page is one to three columns of item ids, top to bottom. A block's height comes from its item's `meter.max`, its fill from `meter.value`, and its color from its state and status, with an item over budget in red. Clicking a block opens its item. Every id must be an item in the view, once. It needs the "cards" layout.
 - `state` reads each related button pressed as `[related] <entry id>` under its item.
 
+## Options against the same cases
+
+When the user picks a few of several options that are each judged against the same cases or criteria, such as solution directions tested on three real cases, add `compare` to a cards view. A grid then sits at the top of the side panel: one row per item, one column per case, each cell the item's verdict, colored by its tone. The open item's row is outlined, picked rows get a check, skipped ones fade, and clicking a row opens its item. Without it, the user opens one card at a time and has to remember the others to compare them.
+
+```json
+{
+  "title": "Which two or three should I develop?",
+  "compare": { "criteria": [
+    { "id": "guest", "label": "Mobile guest" },
+    { "id": "returning", "label": "Returning buyer" },
+    { "id": "gift", "label": "Gift order" }
+  ] },
+  "dismissLabel": "Skip",
+  "sections": [{ "title": "", "items": [
+    { "id": "wallets", "title": "Wallet buttons first", "badges": [{ "label": "Research", "tone": "info" }],
+      "fit": {
+        "guest": { "label": "Strong", "tone": "success" },
+        "returning": { "label": "Strong", "tone": "success" },
+        "gift": { "label": "No help" }
+      },
+      "summary": "Lead with Apple Pay and Google Pay above the form.\n\n- **Mobile guest:** strong, two taps to pay.\n- **Returning buyer:** strong, skips the form.\n- **Gift order:** no help, a gift address still needs the form.",
+      "note": { "placeholder": "What to change if you develop it" },
+      "actions": [{ "type": "message", "label": "Develop", "primary": true, "text": "Develop \"Wallet buttons first\". {note}" }] },
+    { "id": "send", "title": "Send your picks", "closing": true, "summary": "{tally}",
+      "draft": "", "draftFormat": "text", "draftPlaceholder": "An option that's missing",
+      "actions": [{ "type": "message", "label": "Send", "primary": true, "text": "My picks: {tally}. Missing: {draft}" }] }
+  ] }]
+}
+```
+
+- `compare.criteria` lists 1 to 5 cases, in column order, each an `id` and a short `label`.
+- Each item's `fit` maps case ids to a verdict: a `label` of a word or two ("Strong", "Partly", "No help", "Worse") and a `tone`: `success` for a strong fit, `warning` for partial, `neutral` for none, `danger` for one that makes the case worse. Use the same few labels across items so the columns read at a glance. A case an item leaves out shows a dash.
+- The cell holds only the verdict. Keep the reasoning for each case in the item's summary, one line per case, so the open card explains its row.
+- Every item but the closing step is a row, in the order published. A closing step has no `fit`, and `publish` refuses a fit naming a case the view does not list. It needs the "cards" layout.
+
 ## A list in the side panel
 
 When each item is a quick yes or no that needs no reading, such as suggestions to add to a list, give the view `"layout": "list"`. The whole view then shows in the side panel as one list, one line per item. Review findings, drafted comments, and anything with a paragraph to read need `"cards"`: `publish` turns a list into cards, with a warning, when an item's summary runs past one line or its draft past one short line. Above the composer, under the view's header, a single row previews it (the names still to decide, then what is on the list) with a Review button that opens the panel:

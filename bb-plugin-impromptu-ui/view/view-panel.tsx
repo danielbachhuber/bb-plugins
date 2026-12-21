@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { dismissLabelOf, evidenceText, isQuiet, threadElsewhere, needsConfirm, usesDraft, usesDraftAsAfter, usesNote, type Action, type HistoryEntry, type Item, type Meter, type Related } from "./schema.js";
+import { dismissLabelOf, evidenceText, isQuiet, threadElsewhere, needsConfirm, usesDraft, usesDraftAsAfter, usesNote, type Action, type HistoryEntry, type Item, type Meter, type Related, type Verdict } from "./schema.js";
 import type { ActionResult, ItemRecord, StoredView } from "./store.js";
 import { ChangesBlock, type ChangesMode } from "./changes-block.js";
 import { DraftEditor } from "./draft-editor.js";
@@ -327,6 +327,84 @@ function MapView({ stored, focusedId, onOpenItem }: { stored: StoredView; focuse
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+export interface CompareRow {
+  item: Item;
+  state: "open" | "done" | "dismissed";
+  /** One per case, in the view's order; null where the item gives no verdict. */
+  cells: Array<Verdict | null>;
+}
+
+/** The compare grid's rows: every item but the closing step, in the order published. */
+export function compareRows(stored: StoredView): CompareRow[] {
+  const compare = stored.view.compare;
+  if (compare === undefined) return [];
+  return stored.view.sections
+    .flatMap((section) => section.items)
+    .filter((item) => !item.closing)
+    .map((item) => ({
+      item,
+      state: stored.items[item.id]?.state ?? "open",
+      cells: compare.criteria.map((criterion) => item.fit?.[criterion.id] ?? null),
+    }));
+}
+
+const CELL_TONE: Record<Verdict["tone"], string> = {
+  neutral: "bg-muted/40 text-muted-foreground",
+  info: "bg-muted/60 text-foreground",
+  success: "bg-success/15 text-success",
+  warning: "bg-warning/10 text-warning",
+  danger: "bg-destructive/15 text-destructive",
+};
+
+/** Every option against the same cases, at the top of the side panel; clicking a row opens its item. */
+function CompareGrid({ stored, focusedId, onOpenItem }: { stored: StoredView; focusedId: string | null; onOpenItem?: (item: Item) => void }) {
+  const criteria = stored.view.compare?.criteria ?? [];
+  const rows = compareRows(stored);
+  return (
+    <div className="max-h-[45vh] overflow-y-auto" aria-label="Compare">
+      <table className="w-full table-fixed border-separate border-spacing-[3px] text-[11px]">
+        <thead>
+          <tr>
+            <th className="w-[36%]" />
+            {criteria.map((criterion) => (
+              <th key={criterion.id} scope="col" title={criterion.label} className="truncate px-1 text-left font-medium text-muted-foreground">
+                {criterion.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ item, state, cells }) => {
+            const focused = focusedId === item.id;
+            return (
+              <tr
+                key={item.id}
+                onClick={() => onOpenItem?.(item)}
+                className={cn("cursor-pointer", state === "dismissed" && "opacity-40", !focused && "hover:opacity-80")}
+                aria-current={focused ? "true" : undefined}
+              >
+                <th scope="row" title={item.title} className={cn("truncate rounded-sm px-1.5 py-1 text-left font-medium text-foreground", focused && "ring-1 ring-foreground")}>
+                  {state === "done" ? <span className="mr-1 text-success">✓</span> : null}
+                  {item.title}
+                </th>
+                {cells.map((cell, c) => (
+                  <td
+                    key={criteria[c]!.id}
+                    title={cell?.label}
+                    className={cn("truncate rounded-sm px-1.5 py-1", cell === null ? "text-muted-foreground" : CELL_TONE[cell.tone], focused && "ring-1 ring-foreground/40")}
+                  >
+                    {cell?.label ?? "–"}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -862,6 +940,7 @@ export function ViewPanel({
     return (
       <div className="flex h-full min-h-0 flex-col gap-3 px-4 py-4">
         {view.map === undefined ? null : <MapView stored={stored} focusedId={null} onOpenItem={onOpenItem} />}
+        {view.compare === undefined ? null : <CompareGrid stored={stored} focusedId={null} onOpenItem={onOpenItem} />}
         <div className="flex flex-1 flex-col items-center justify-center px-2 text-center">
           <div className="text-sm font-medium text-foreground">{view.title}</div>
           <div className="mt-1 text-sm text-muted-foreground">
@@ -883,6 +962,7 @@ export function ViewPanel({
           {section?.title ? ` · ${section.title}` : ""}
         </div>
         {view.map === undefined ? null : <MapView stored={stored} focusedId={focused.id} onOpenItem={onOpenItem} />}
+        {view.compare === undefined ? null : <CompareGrid stored={stored} focusedId={focused.id} onOpenItem={onOpenItem} />}
         <ol>
           {/* Keyed on the confirmation too, so a command clicked in the list opens asking. */}
           <ItemCard

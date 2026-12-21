@@ -1434,3 +1434,52 @@ export const refineScanView: View = viewSchema.parse({
     },
   ],
 });
+
+/** Six ways to cut checkout drop-off, each judged against the same three kinds of buyer. */
+export const compareView: View = viewSchema.parse({
+  title: "Which two or three should I develop?",
+  compare: {
+    criteria: [
+      { id: "guest", label: "Mobile guest" },
+      { id: "returning", label: "Returning buyer" },
+      { id: "gift", label: "Gift order" },
+    ],
+  },
+  dismissLabel: "Skip",
+  sections: [
+    {
+      title: "",
+      items: [
+        ["nothing", "Do nothing", "Keep the four-step checkout and watch drop-off for another month.", [["No help", "neutral", "drop-off stays near 40% on phones."], ["No help", "neutral", "re-enters the address every time."], ["No help", "neutral", "still can't add a note."]]],
+        ["one-page", "One-page checkout", "Fold shipping, payment, and review into one scrolling page.", [["Strong", "success", "one screen instead of four."], ["Partly", "warning", "fewer steps, same typing."], ["Partly", "warning", "the note fits, but the page gets long."]]],
+        ["wallets", "Wallet buttons first", "Lead with Apple Pay and Google Pay above the form.", [["Strong", "success", "two taps to pay."], ["Strong", "success", "skips the form entirely."], ["No help", "neutral", "a gift address still needs the form."]]],
+        ["saved", "Remember the last address", "Prefill shipping from the last order, with a Change link.", [["No help", "neutral", "guests have no last order."], ["Strong", "success", "nothing to type."], ["Worse", "danger", "prefills the buyer's own address for a gift."]]],
+        ["gift-mode", "A gift toggle", "One switch that adds a recipient and a note, and hides prices.", [["No help", "neutral", "a control most guests skip."], ["No help", "neutral", "same steps as now."], ["Strong", "success", "the whole gift flow in one place."]]],
+        ["split", "Split by kind of buyer", "Guests, returning buyers, and gifts each get their own short path.", [["Strong", "success", "wallet-first path."], ["Strong", "success", "prefilled path."], ["Strong", "success", "gift path."]]],
+      ].map(([id, title, idea, fit]) => ({
+        id,
+        title,
+        badges: id === "one-page" ? [{ label: "Your idea", tone: "info" }] : id === "wallets" ? [{ label: "Research", tone: "info" }] : [],
+        fit: Object.fromEntries((fit as string[][]).map(([label, tone], i) => [["guest", "returning", "gift"][i], { label, tone }])),
+        summary: `${idea}\n\n${(fit as string[][]).map(([label, , why], i) => `- **${["Mobile guest", "Returning buyer", "Gift order"][i]}:** ${label!.toLowerCase()}, ${why}`).join("\n")}`,
+        note: { placeholder: "What to change if you develop it" },
+        actions: [{ type: "message", label: "Develop", primary: true, text: `Develop "${title}". {note}` }],
+      })),
+    },
+    {
+      title: "",
+      items: [
+        {
+          id: "send",
+          title: "Send your picks",
+          closing: true,
+          summary: "{tally}",
+          draft: "",
+          draftFormat: "text",
+          draftPlaceholder: "An option that's missing",
+          actions: [{ type: "message", label: "Send", primary: true, text: "My picks: {tally}. Missing: {draft}" }],
+        },
+      ],
+    },
+  ],
+});
