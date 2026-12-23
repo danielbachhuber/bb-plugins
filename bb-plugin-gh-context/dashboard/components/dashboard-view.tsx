@@ -3,6 +3,8 @@
 // issues, pull requests, and releases. Display only; app.tsx loads the data.
 import type { ReactNode } from "react";
 
+import { Icon } from "@/components/ui/icon";
+
 import type { OlderReleases, PeopleActivityResult, StageKey, StageSummary, SyncStatus } from "@/dashboard/contract";
 import { selectionWords, unitOfBuckets, type Selection } from "@/dashboard/period";
 
@@ -25,12 +27,21 @@ import { VelocitySection } from "./velocity-section";
  * What the first sync is doing, while it is still reaching back two years.
  * Null once it has finished: from then on the header's line is enough.
  */
-function backfillLine(sync: SyncStatus): string | null {
+/** The first sync's notice, until its backfill reaches two years back. */
+function backfillNotice(sync: SyncStatus): { title: string; detail: string; running: boolean } | null {
   if (sync.backfillDone) return null;
   const count = `${sync.pullRequests.toLocaleString("en-US")} pull requests and ${sync.issues.toLocaleString("en-US")} issues`;
   return sync.running
-    ? `First sync: ${count} so far. Counts fill in as it reaches back two years.`
-    : `First sync paused at ${count}. It resumes on the next sync.`;
+    ? {
+        title: "Importing two years of history",
+        detail: `${count} so far. The charts and counts below fill in as it goes.`,
+        running: true,
+      }
+    : {
+        title: "Import paused",
+        detail: `Stopped at ${count}. It picks up where it left off on the next sync.`,
+        running: false,
+      };
 }
 
 /**
@@ -187,7 +198,7 @@ export function DashboardView({
   switcher?: ReactNode;
 }) {
   const message = error ?? data?.sync.error ?? null;
-  const backfill = data === null ? null : backfillLine(data.sync);
+  const backfill = data === null ? null : backfillNotice(data.sync);
 
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto">
@@ -203,12 +214,17 @@ export function DashboardView({
           switcher={switcher}
         />
 
-        {/* Below the toolbar rather than in it: the sentence is long enough to push
-            the span picker onto a line of its own. */}
         {backfill === null ? null : (
-          <p role="status" className="mt-2 text-xs text-muted-foreground">
-            {backfill}
-          </p>
+          <div role="status" className="mt-3 flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+            <Icon
+              name={backfill.running ? "LoaderCircle" : "CirclePause"}
+              className={`mt-0.5 size-4 shrink-0 text-muted-foreground${backfill.running ? " animate-spin motion-reduce:animate-none" : ""}`}
+            />
+            <div className="min-w-0">
+              <p className="font-medium">{backfill.title}</p>
+              <p className="mt-0.5 text-muted-foreground">{backfill.detail}</p>
+            </div>
+          </div>
         )}
 
         {data !== null && data.repository === null ? (
