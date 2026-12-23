@@ -1,7 +1,7 @@
 // One milestone's page: when it is due and how it moved over the period, a
 // strip of where its issues stand, its history since it was created, then
 // every open issue grouped by where it stands, and the closed ones behind a
-// toggle. A search box narrows both lists by title, number, or assignee, and
+// toggle. A search box narrows both lists by title, number, assignee, or label, and
 // opens the closed list while it holds text. Display only: the page gives each row's thread button its handler,
 // and the row contexts from component-library's item-row.
 import { useState } from "react";
@@ -151,6 +151,7 @@ export function MilestonePage({
                             title={issue.title}
                             url={issue.url}
                             assignees={issue.assignees}
+                            labels={issue.labels}
                             threadId={issue.threadId}
                             onThread={() => onThread(issue, issue.threadId)}
                             facts={
@@ -192,6 +193,7 @@ export function MilestonePage({
                         title={issue.title}
                         url={issue.url}
                         assignees={issue.assignees}
+                        labels={issue.labels}
                         threadId={issue.threadId}
                         onThread={() => onThread(issue, issue.threadId)}
                         facts={

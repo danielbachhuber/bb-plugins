@@ -16,6 +16,8 @@ export interface StoredIssue {
   /** Closed as not planned or a duplicate, rather than done. */
   notDone: boolean;
   assignees: string[];
+  /** Label names, as GitHub lists them. Missing from a row stored before labels were read. */
+  labels?: string[];
   /** Epoch ms. */
   createdAt: number;
   closedAt: number | null;
@@ -46,6 +48,7 @@ export interface StoredMilestone {
 const ISSUE_FIELDS = `
   number title url state stateReason createdAt updatedAt closedAt
   assignees(first: 5) { nodes { login } }
+  labels(first: 10) { nodes { name } }
   timelineItems(itemTypes: [MILESTONED_EVENT], last: 3) {
     nodes { ... on MilestonedEvent { createdAt milestoneTitle } }
   }
@@ -98,6 +101,8 @@ export interface RawIssue {
   updatedAt?: string;
   closedAt: string | null;
   assignees: { nodes: Array<{ login: string }> };
+  /** Optional, so a fixture without it still parses. */
+  labels?: { nodes: Array<{ name: string }> };
   timelineItems: { nodes: Array<{ createdAt?: string; milestoneTitle?: string }> };
   closedByPullRequestsReferences: {
     nodes: Array<{ state: string; isDraft: boolean; reviewDecision: string | null }>;
@@ -156,6 +161,7 @@ export function toStoredIssue(issue: RawIssue, milestoneTitle: string): StoredIs
     open,
     notDone: issue.stateReason === "NOT_PLANNED" || issue.stateReason === "DUPLICATE",
     assignees: issue.assignees.nodes.map((who) => who.login),
+    ...(issue.labels ? { labels: issue.labels.nodes.map((label) => label.name) } : {}),
     createdAt: Date.parse(issue.createdAt),
     closedAt: issue.closedAt === null ? null : Date.parse(issue.closedAt),
     addedAt: addedAt(issue, milestoneTitle),

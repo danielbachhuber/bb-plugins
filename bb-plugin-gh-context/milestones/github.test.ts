@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addedAt, fetchMilestones, RepositoryNotFoundError, standingOf, type RawIssue, type RawMilestone } from "./github.js";
+import { addedAt, fetchMilestones, RepositoryNotFoundError, standingOf, toStoredIssue, type RawIssue, type RawMilestone } from "./github.js";
 
 function issue(overrides: Partial<RawIssue> = {}): RawIssue {
   return {
@@ -42,6 +42,13 @@ describe("standingOf", () => {
   it("ignores a pull request that is no longer open", () => {
     const prs = [{ state: "CLOSED", isDraft: false, reviewDecision: "APPROVED" }];
     expect(standingOf(issue({ closedByPullRequestsReferences: { nodes: prs } }))).toBe("nobody");
+  });
+});
+
+describe("toStoredIssue", () => {
+  it("keeps the label names, and leaves labels out when GitHub sent none", () => {
+    expect(toStoredIssue(issue({ labels: { nodes: [{ name: "bug" }, { name: "docs" }] } }), "Release 1").labels).toEqual(["bug", "docs"]);
+    expect(toStoredIssue(issue(), "Release 1")).not.toHaveProperty("labels");
   });
 });
 

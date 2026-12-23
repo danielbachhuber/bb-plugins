@@ -112,12 +112,33 @@ function RowAction({
   );
 }
 
+/** At most this many label chips; the rest count as "+N". */
+const MAX_LABELS = 3;
+
+/** An issue's labels as small neutral chips after its title. */
+export function Labels({ names }: { names: readonly string[] }) {
+  if (names.length === 0) return null;
+  const shown = names.slice(0, MAX_LABELS);
+  const more = names.length - shown.length;
+  return (
+    <span className="flex shrink-0 items-center gap-1" title={names.join(", ")}>
+      {shown.map((name) => (
+        <span key={name} className="max-w-32 truncate rounded-full border border-border px-1.5 text-[11px] leading-4 text-muted-foreground">
+          {name}
+        </span>
+      ))}
+      {more > 0 ? <span className="text-[11px] leading-4 text-muted-foreground">+{more}</span> : null}
+    </span>
+  );
+}
+
 export function ItemRow({
   number,
   title,
   url,
   facts,
   assignees,
+  labels,
   threadId: listedThreadId,
   onThread,
 }: {
@@ -128,6 +149,8 @@ export function ItemRow({
   facts: ReactNode;
   /** Left out where the list is already about one person's own work. */
   assignees?: readonly string[];
+  /** The issue's label names, drawn after the title. */
+  labels?: readonly string[];
   /** The thread this plugin started for the row, if it started one. */
   threadId: string | null;
   /** Opens the thread when there is one, and otherwise offers to start one. */
@@ -159,9 +182,12 @@ export function ItemRow({
   return (
     <li className={cn("px-3 py-2", threadId !== null && cn(THREAD_EDGE_INSET, "pl-[10px]"))}>
       <div className="flex items-center justify-between gap-3">
-        <UrlLink href={url} className="min-w-0 truncate hover:underline">
-          <span className="tabular-nums text-muted-foreground">#{number}</span> {title}
-        </UrlLink>
+        <span className="flex min-w-0 items-center gap-2">
+          <UrlLink href={url} className="min-w-0 truncate hover:underline">
+            <span className="tabular-nums text-muted-foreground">#{number}</span> {title}
+          </UrlLink>
+          {labels === undefined ? null : <Labels names={labels} />}
+        </span>
         <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
           {assignees === undefined ? null : <Assignees logins={assignees} />}
           {facts}

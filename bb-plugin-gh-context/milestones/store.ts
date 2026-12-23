@@ -35,6 +35,7 @@ function recordOf(repo: string, milestone: number, issue: StoredIssue): IssueRec
       ...(issue.updatedAt ? { updatedAt: issue.updatedAt } : {}),
       closedAt: issue.closedAt === null ? null : iso(issue.closedAt),
       assignees: issue.assignees.map((login) => ({ login })),
+      ...(issue.labels ? { labels: issue.labels } : {}),
       milestone: { number: milestone },
     },
   };
@@ -57,6 +58,7 @@ function issueOf(record: IssueStoredRecord, extra: MilestoneExtra): StoredIssue 
     open,
     notDone: core.stateReason === "NOT_PLANNED" || core.stateReason === "DUPLICATE",
     assignees: (core.assignees ?? []).map((who) => who.login),
+    ...(core.labels ? { labels: core.labels } : {}),
     createdAt: Date.parse(core.createdAt ?? ""),
     closedAt: closedAt === null || Number.isNaN(closedAt) ? null : closedAt,
     addedAt: extra.addedAt,

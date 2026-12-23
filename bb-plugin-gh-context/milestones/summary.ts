@@ -76,6 +76,7 @@ export interface OpenIssue {
   title: string;
   url: string;
   assignees: string[];
+  labels: string[];
   standing: IssueStanding;
   addedAt: number;
 }
@@ -85,6 +86,7 @@ export interface ClosedIssue {
   title: string;
   url: string;
   assignees: string[];
+  labels: string[];
   closedAt: number;
   notDone: boolean;
 }
@@ -100,11 +102,19 @@ export function detail(
 ): { open: OpenIssue[]; closed: ClosedIssue[]; history: MilestoneHistory } {
   const open = milestone.issues
     .filter((issue) => issue.open)
-    .map(({ number, title, url, assignees, standing, addedAt }) => ({ number, title, url, assignees, standing, addedAt }))
+    .map(({ number, title, url, assignees, labels, standing, addedAt }) => ({ number, title, url, assignees, labels: labels ?? [], standing, addedAt }))
     .sort((a, b) => STANDING_ORDER.indexOf(b.standing) - STANDING_ORDER.indexOf(a.standing) || b.addedAt - a.addedAt);
   const closed = milestone.issues
     .filter((issue) => !issue.open && issue.closedAt !== null)
-    .map(({ number, title, url, assignees, closedAt, notDone }) => ({ number, title, url, assignees, closedAt: closedAt!, notDone }))
+    .map(({ number, title, url, assignees, labels, closedAt, notDone }) => ({
+      number,
+      title,
+      url,
+      assignees,
+      labels: labels ?? [],
+      closedAt: closedAt!,
+      notDone,
+    }))
     .sort((a, b) => b.closedAt - a.closedAt);
 
   // A week a point, from the milestone's creation or its first issue, spread

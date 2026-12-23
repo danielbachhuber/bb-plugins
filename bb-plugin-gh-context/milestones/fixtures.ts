@@ -33,6 +33,9 @@ const TITLES = [
   "Widget search ignores accents",
 ];
 
+/** Some issues have none, most one, a few several. */
+const LABELS: string[][] = [["bug"], [], ["enhancement"], ["bug", "good first issue"], ["docs"], [], ["enhancement", "design", "needs triage", "blocked"]];
+
 /** Issues that add up to the row's counts, spread over the period. */
 function issuesFor(repo: string, row: Row, now: number): StoredIssue[] {
   const [number, , , open, closed, nobody, added, closedIn] = row;
@@ -51,6 +54,7 @@ function issuesFor(repo: string, row: Row, now: number): StoredIssue[] {
       open: isOpen,
       notDone: !isOpen && j % 7 === 3,
       assignees: standing === "nobody" ? [] : [NAMES[i % NAMES.length]],
+      labels: LABELS[i % LABELS.length],
       createdAt: addedAt - DAY,
       closedAt,
       addedAt,

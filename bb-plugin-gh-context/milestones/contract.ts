@@ -52,6 +52,7 @@ export const milestonePageSchema = z.object({
       title: z.string(),
       url: z.string(),
       assignees: z.array(z.string()),
+      labels: z.array(z.string()),
       standing: standingSchema,
       addedAt: z.number(),
       /** The thread started from this row, until it is archived. */
@@ -64,6 +65,7 @@ export const milestonePageSchema = z.object({
       title: z.string(),
       url: z.string(),
       assignees: z.array(z.string()),
+      labels: z.array(z.string()),
       closedAt: z.number(),
       notDone: z.boolean(),
       threadId: z.string().nullable(),
