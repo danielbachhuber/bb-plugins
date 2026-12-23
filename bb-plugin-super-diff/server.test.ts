@@ -15,20 +15,26 @@ const ALL = { type: "all", mergeBaseBranch: "origin/main" } as const;
 const UNCOMMITTED = { type: "uncommitted" } as const;
 
 /** A host whose thread has one environment, based on origin/main, with one changed file in every diff unless given others. */
-async function start(files: object[] = [FILE], patchFor: (path: string) => string = () => PATCH) {
+async function start(files: object[] = [FILE], patchFor: (path: string) => string = () => PATCH, projects: { id: string }[] | null = [{ id: "proj_a" }]) {
   const diffQueries: unknown[] = [];
   const forks: { input: { text: string }[]; title: string }[] = [];
   const host = createFakePluginHost({
     pluginId: "super-diff",
     sdk: {
       threads: {
-        get: async () => makeThreadResponse({ id: "thr_a", environmentId: "env_a" }),
+        get: async () => makeThreadResponse({ id: "thr_a", environmentId: "env_a", projectId: "proj_a" }),
         send: async () => ({}),
         fork: async (request: { input: { text: string }[]; title: string }) => {
           forks.push(request);
           return { id: `thr_fork${forks.length}` };
         },
         archive: async () => ({}),
+      },
+      projects: {
+        list: async () => {
+          if (projects === null) throw new Error("offline");
+          return projects;
+        },
       },
       environments: {
         get: async () => ({ id: "env_a", mergeBaseBranch: "origin/main" }),
@@ -274,5 +280,70 @@ describe("bb super-diff status", () => {
   it("rejects a target it does not know", async () => {
     const { cli } = await start();
     expect(await cli("status", "--target", "staged")).toMatchObject({ exitCode: 1, stderr: "--target takes all, uncommitted, or committed." });
+  });
+});
+
+function jsonFile(value: unknown, name = "file"): string {
+  const file = join(mkdtempSync(join(tmpdir(), "super-diff-")), name);
+  writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+  return file;
+}
+
+const RULES = {
+  groups: [
+    { title: "Widget tests", explanation: "Their tests.", patterns: ["**/*.test.ts"] },
+    { title: "Widgets", explanation: "The widget code.", patterns: ["src/**"], rest: true },
+  ],
+  generated: ["**/dist/**"],
+};
+
+describe("bb super-diff rules", () => {
+  it("shows the defaults for a project with no ruleset", async () => {
+    const { cli } = await start();
+    const result = await cli("rules", "show", "--json");
+    expect(JSON.parse(result.stdout!)).toMatchObject({ source: "default", updatedAt: null, rules: { groups: expect.any(Array) } });
+  });
+
+  it("stores a ruleset for the thread's project, which the Diff tab then reads", async () => {
+    const { cli, harness } = await start();
+    expect(await cli("rules", "set", jsonFile(RULES))).toMatchObject({ exitCode: 0 });
+    const result = (await harness.behavior.callRpc("superdiff_rules", { threadId: "thr_a" })) as { rules: string; source: string };
+    expect(result.source).toBe("project");
+    expect(JSON.parse(result.rules)).toEqual(RULES);
+  });
+
+  it("refuses a ruleset with problems, listing them, and stores nothing", async () => {
+    const { cli } = await start();
+    const result = await cli("rules", "set", JSON.stringify({ groups: [{ title: "A", explanation: "", patterns: ["src/{a"] }] }));
+    expect(result).toMatchObject({ exitCode: 1 });
+    expect(result.stderr).toMatch(/Not stored[\s\S]*no explanation[\s\S]*has a \{ with no \}/);
+    expect(JSON.parse((await cli("rules", "show", "--json")).stdout!).source).toBe("default");
+  });
+
+  it("sorts a list of paths the way the Diff tab would", async () => {
+    const { cli } = await start();
+    const paths = jsonFile(["src/a.ts", "src/a.test.ts", "lib/x.ts", "dist/app.js", "package-lock.json"].join("\n"));
+    const result = await cli("rules", "check", jsonFile(RULES), paths);
+    expect(result.stdout).toContain("Widgets: 2\n  src/a.ts\n  lib/x.ts");
+    expect(result.stdout).toContain("Widget tests: 1\n  src/a.test.ts");
+    expect(result.stdout).toContain("Generated files: 2\n  dist/app.js\n  package-lock.json");
+  });
+
+  it("goes back to the defaults when cleared", async () => {
+    const { cli } = await start();
+    await cli("rules", "set", jsonFile(RULES));
+    expect((await cli("rules", "clear")).stdout).toMatch(/Deleted/);
+    expect(JSON.parse((await cli("rules", "show", "--json")).stdout!).source).toBe("default");
+  });
+
+  it("places the project's generated files by rule in a submission, and names its groups in read", async () => {
+    const files = [FILE, { ...FILE, path: "dist/app.js" }];
+    const { cli } = await start(files);
+    await cli("rules", "set", jsonFile(RULES));
+    const read = await cli("read");
+    expect(read.stdout).toContain("dist/app.js (modified, +1 -0) [placed by rule]");
+    expect(read.stdout).toContain("# This project's groups\n");
+    expect(read.stdout).toContain("- Widget tests: Their tests.");
+    expect(await cli("submit", submissionFile())).toMatchObject({ exitCode: 0 });
   });
 });

@@ -6,7 +6,10 @@ import path from "node:path";
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { GUIDE } from "./guide";
+import { RULES_GUIDE } from "./rules-guide";
+import { DEFAULT_RULES, OTHER_TITLE, sortByRules, validateRules, type Ruleset } from "./rules";
 import {
+  GENERATED_TITLE,
   anchorLines,
   diffSince,
   type LineSide,
@@ -86,6 +89,13 @@ const MIGRATIONS = [
   )`,
   // "old" when the line is a removed one, numbered on the old side.
   `ALTER TABLE explain_requests ADD COLUMN side TEXT NOT NULL DEFAULT 'new'`,
+  // One ruleset per bb project, written by the super-diff-rules skill.
+  // Deleted with `bb super-diff rules clear`, or once the project is gone.
+  `CREATE TABLE project_rules (
+    project_id TEXT PRIMARY KEY,
+    rules_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
 
 /** An Explain this request older than this is treated as lost: its card goes, and the line can be asked again. */
@@ -127,6 +137,11 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string().min(1), target: targetSchema }),
     output: z.object({ requestedAt: z.string() }),
   },
+  /** The rules that group this thread's diff before a Super Diff is stored: its project's, or the defaults. */
+  superdiff_rules: {
+    input: z.object({ threadId: z.string().min(1) }),
+    output: z.object({ rules: z.string(), source: z.enum(["project", "default"]), updatedAt: z.string().nullable() }),
+  },
 });
 
 const USAGE = [
@@ -140,6 +155,13 @@ const USAGE = [
   "  bb super-diff status [--json]       Whether a Super Diff is stored for this diff, and whether the diff",
   "                                      has moved since. Exits 0 when one is stored and current, 2 when",
   "                                      none is stored, 3 when it is out of date, and 1 on an error.",
+  "",
+  "Rules that group every diff in this thread's project before anyone presses Generate:",
+  "  bb super-diff rules guide                  How to write a ruleset",
+  "  bb super-diff rules show [--json]          The project's ruleset, or the defaults it uses without one",
+  "  bb super-diff rules check <file> <paths>   How a ruleset sorts a list of paths, one per line",
+  "  bb super-diff rules set <file | json>      Check a ruleset and store it for this project",
+  "  bb super-diff rules clear                  Delete the project's ruleset and go back to the defaults",
   "",
   "Options for read, files, patch, submit, and status:",
   "  --target all|uncommitted|committed  The diff to read and store the Super Diff for. Without it,",
@@ -190,6 +212,49 @@ export default async function plugin(bb: BbPluginApi) {
   );
   const deleteExplain = db.prepare("DELETE FROM explain_requests WHERE fork_thread_id = ?");
   const deleteStaleExplains = db.prepare("DELETE FROM explain_requests WHERE requested_at < ?");
+
+  const selectRules = db.prepare<[string], { rules_json: string; updated_at: string }>(
+    "SELECT rules_json, updated_at FROM project_rules WHERE project_id = ?",
+  );
+  const upsertRules = db.prepare(
+    `INSERT INTO project_rules (project_id, rules_json, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT (project_id) DO UPDATE SET rules_json = excluded.rules_json, updated_at = excluded.updated_at`,
+  );
+  const deleteRules = db.prepare("DELETE FROM project_rules WHERE project_id = ?");
+  const selectRuleProjects = db.prepare<[], { project_id: string }>("SELECT project_id FROM project_rules");
+
+  async function projectOf(threadId: string): Promise<string | null> {
+    const thread = await bb.sdk.threads.get({ threadId });
+    return thread.projectId ?? null;
+  }
+
+  /** A project's ruleset, or the defaults when it has none. */
+  function rulesFor(projectId: string | null): { rules: Ruleset; source: "project" | "default"; updatedAt: string | null } {
+    const row = projectId === null ? undefined : selectRules.get(projectId);
+    if (row === undefined) return { rules: DEFAULT_RULES, source: "default", updatedAt: null };
+    return { rules: JSON.parse(row.rules_json) as Ruleset, source: "project", updatedAt: row.updated_at };
+  }
+
+  /** The project's own `generated` patterns, which join the built-in Generated files rules. */
+  async function projectRulesOf(threadId: string): Promise<Ruleset | null> {
+    const found = rulesFor(await projectOf(threadId));
+    return found.source === "project" ? found.rules : null;
+  }
+
+  /**
+   * Deletes the rulesets of projects bb no longer has. Runs only when there
+   * are rulesets, with one projects.list call, and deletes nothing when that
+   * call fails or returns something other than a list.
+   */
+  async function forgetDeletedProjects(): Promise<void> {
+    const ids = selectRuleProjects.all().map((row) => row.project_id);
+    if (ids.length === 0) return;
+    const projects = await bb.sdk.projects.list({ includePersonal: true }).catch(() => null);
+    if (!Array.isArray(projects) || projects.length === 0) return;
+    const live = new Set(projects.map((project) => project.id));
+    for (const id of ids) if (!live.has(id)) deleteRules.run(id);
+  }
+  void forgetDeletedProjects();
 
   /** The thread's environment and the base its diff compares against, or why there is none. */
   async function environmentOf(threadId: string): Promise<{ environmentId: string; mergeBaseBranch: string } | string> {
@@ -344,6 +409,10 @@ export default async function plugin(bb: BbPluginApi) {
       insertExplain.run(fork.id, threadId, targetKey(target), JSON.stringify(target), filePath, line, side, requestedAt);
       return { requestedAt };
     },
+    superdiff_rules: async ({ threadId }) => {
+      const { rules, source, updatedAt } = rulesFor(await projectOf(threadId));
+      return { rules: JSON.stringify(rules), source, updatedAt };
+    },
     superdiff_generate: async ({ threadId, target }) => {
       const requestedAt = new Date().toISOString();
       upsertRequest.run(threadId, JSON.stringify(target), requestedAt);
@@ -362,6 +431,87 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
 
+  /** A file path, or JSON given inline, parsed. */
+  async function readJson(source: string, cwd: string | undefined): Promise<unknown> {
+    return JSON.parse(source.startsWith("{") ? source : await readFile(path.resolve(cwd ?? process.cwd(), source), "utf8"));
+  }
+
+  /** How a ruleset sorts a list of paths, the way the Diff tab would, with a few examples from each group. */
+  function describeSort(rules: Ruleset, paths: string[]): string {
+    const asFile = (filePath: string): DiffFile => ({ path: filePath, previousPath: null, changeKind: "modified", additions: 0, deletions: 0, binary: false, loadMode: "auto" });
+    const generated = paths.filter((filePath) => isPlacedByRule(asFile(filePath), rules));
+    const generatedSet = new Set(generated);
+    const groups = sortByRules(rules, paths.filter((filePath) => !generatedSet.has(filePath)));
+    const lines = [`${paths.length} paths.`, ""];
+    for (const group of groups) {
+      const shown = group.title === OTHER_TITLE ? 30 : 5;
+      lines.push(`${group.title}: ${group.paths.length}`);
+      lines.push(...group.paths.slice(0, shown).map((filePath) => `  ${filePath}`));
+      if (group.paths.length > shown) lines.push(`  ... and ${group.paths.length - shown} more`);
+    }
+    if (generated.length > 0) {
+      lines.push(`${GENERATED_TITLE}: ${generated.length}`, ...generated.slice(0, 5).map((filePath) => `  ${filePath}`));
+      if (generated.length > 5) lines.push(`  ... and ${generated.length - 5} more`);
+    }
+    const empty = rules.groups.filter((group) => !groups.some((shown) => shown.title === group.title)).map((group) => group.title);
+    if (empty.length > 0) lines.push("", `No paths: ${empty.join(", ")}`);
+    return lines.join("\n");
+  }
+
+  /** `bb super-diff rules ...`: the ruleset of the thread's project. Needs no environment or diff. */
+  async function rulesCommand(threadId: string, args: string[], json: boolean, cwd: string | undefined) {
+    const [sub, ...rest] = args;
+    if (sub === "guide") return { exitCode: 0, stdout: RULES_GUIDE };
+    const projectId = await projectOf(threadId);
+    if (projectId === null) return { exitCode: 1, stderr: "This thread belongs to no project, so it has no rules to show or store." };
+
+    if (sub === "show" || sub === undefined) {
+      const { rules, source, updatedAt } = rulesFor(projectId);
+      if (json) return { exitCode: 0, stdout: JSON.stringify({ source, updatedAt, rules }) };
+      const heading =
+        source === "project"
+          ? `This project's ruleset, stored ${updatedAt}:`
+          : "This project has no ruleset, so its diffs are grouped by the defaults:";
+      return { exitCode: 0, stdout: `${heading}\n\n${JSON.stringify(rules, null, 2)}` };
+    }
+
+    if (sub === "check" || sub === "set") {
+      const [source, pathsFile] = sub === "check" ? rest : [rest.join(" ").trim(), undefined];
+      if (!source) return { exitCode: 1, stderr: `Pass the ruleset as a file path${sub === "set" ? " or as JSON" : ""}.` };
+      if (sub === "check" && !pathsFile) return { exitCode: 1, stderr: "Pass a file listing the paths to sort, one per line, such as the output of git ls-files." };
+      let raw: unknown;
+      try {
+        raw = await readJson(source, cwd);
+      } catch (cause) {
+        return { exitCode: 1, stderr: `Could not read the ruleset: ${(cause as Error).message}` };
+      }
+      const result = validateRules(raw);
+      if (!result.ok) return { exitCode: 1, stderr: `${sub === "set" ? "Not stored. " : ""}Fix these and run it again:\n- ${result.problems.join("\n- ")}` };
+      if (sub === "check") {
+        let paths: string[];
+        try {
+          paths = (await readFile(path.resolve(cwd ?? process.cwd(), pathsFile!), "utf8")).split("\n").map((line) => line.trim()).filter((line) => line !== "");
+        } catch (cause) {
+          return { exitCode: 1, stderr: `Could not read the paths: ${(cause as Error).message}` };
+        }
+        return { exitCode: 0, stdout: describeSort(result.rules, paths) };
+      }
+      upsertRules.run(projectId, JSON.stringify(result.rules), new Date().toISOString());
+      void forgetDeletedProjects();
+      return {
+        exitCode: 0,
+        stdout: `Stored ${result.rules.groups.length} groups for this project. The Diff tab groups its diffs by them until a Super Diff is generated.`,
+      };
+    }
+
+    if (sub === "clear") {
+      const removed = deleteRules.run(projectId).changes > 0;
+      return { exitCode: 0, stdout: removed ? "Deleted this project's ruleset. Its diffs are grouped by the defaults now." : "This project had no ruleset; it already uses the defaults." };
+    }
+
+    return { exitCode: 1, stderr: `Unknown rules command "${sub}".\n\n${USAGE}` };
+  }
+
   bb.cli.register({
     name: "super-diff",
     summary: "Group this thread's diff by concern, with notes on tricky code, for the Diff tab",
@@ -373,6 +523,7 @@ export default async function plugin(bb: BbPluginApi) {
       { name: "submit", summary: "Check a Super Diff and store it", usage: "bb super-diff submit <file | json> [--target all|uncommitted|committed]" },
       { name: "explain", summary: "Store one annotation asked for with Explain this", usage: "bb super-diff explain <file | json>" },
       { name: "status", summary: "Whether a Super Diff is stored for this diff, and whether it is out of date", usage: "bb super-diff status [--target all|uncommitted|committed] [--json]" },
+      { name: "rules", summary: "Show, check, store, or clear the rules that group this project's diffs", usage: "bb super-diff rules guide|show|check|set|clear" },
     ],
 
     async run(argv, ctx) {
@@ -390,6 +541,7 @@ export default async function plugin(bb: BbPluginApi) {
       if (command === undefined || command === "help") return { exitCode: 0, stdout: USAGE };
       if (command === "guide") return { exitCode: 0, stdout: GUIDE };
       if (!threadId) return { exitCode: 1, stderr: "Run this from a bb thread, or pass --thread <id>." };
+      if (command === "rules") return rulesCommand(threadId, args, argv.includes("--json"), ctx.cwd);
       if (targetFlag !== -1 && !Object.hasOwn(TARGET_FLAGS, targetValue ?? "")) {
         return { exitCode: 1, stderr: "--target takes all, uncommitted, or committed." };
       }
@@ -403,6 +555,8 @@ export default async function plugin(bb: BbPluginApi) {
 
       const files = await listFiles(environmentId, target);
       if (typeof files === "string") return { exitCode: 1, stderr: files };
+      const projectRules = await projectRulesOf(threadId);
+      const placed = (file: DiffFile) => isPlacedByRule(file, projectRules);
 
       const fileList = (): string =>
         [
@@ -410,7 +564,7 @@ export default async function plugin(bb: BbPluginApi) {
           "",
           ...files.map(
             (file) =>
-              `${file.path}${file.previousPath && file.previousPath !== file.path ? ` (renamed from ${file.previousPath})` : ""} (${file.changeKind}, +${file.additions} -${file.deletions})${isPlacedByRule(file) ? " [placed by rule]" : ""}`,
+              `${file.path}${file.previousPath && file.previousPath !== file.path ? ` (renamed from ${file.previousPath})` : ""} (${file.changeKind}, +${file.additions} -${file.deletions})${placed(file) ? " [placed by rule]" : ""}`,
           ),
         ].join("\n");
 
@@ -431,14 +585,25 @@ export default async function plugin(bb: BbPluginApi) {
 
       if (command === "read") {
         const { out, remaining } = await patchBlocks(
-          files.filter((file) => !isPlacedByRule(file)).map((file) => file.path),
+          files.filter((file) => !placed(file)).map((file) => file.path),
           READ_PATCH_BUDGET,
         );
         const rest =
           remaining.length > 0
             ? `\nStopped to keep this output small. Read the rest with: bb super-diff patch ${remaining.join(" ")}${targetValue ? ` --target ${targetValue}` : ""}\n`
             : "\nThat is every patch. Write the submission now.\n";
-        return { exitCode: 0, stdout: [GUIDE, "# Files", "", fileList(), "", "# Patches", "", out + rest].join("\n") };
+        const hint =
+          projectRules === null
+            ? []
+            : [
+                "# This project's groups",
+                "",
+                "Before Generate, the Diff tab groups this project's diffs by these rules. Use their names where they fit this diff; the grouping is still yours to decide.",
+                "",
+                ...projectRules.groups.map((group) => `- ${group.title}: ${group.explanation}`),
+                "",
+              ];
+        return { exitCode: 0, stdout: [GUIDE, ...hint, "# Files", "", fileList(), "", "# Patches", "", out + rest].join("\n") };
       }
 
       if (command === "patch") {
@@ -458,8 +623,8 @@ export default async function plugin(bb: BbPluginApi) {
         } catch (cause) {
           return { exitCode: 1, stderr: `Could not read the Super Diff: ${(cause as Error).message}` };
         }
-        const patches = await loadPatches(environmentId, target, files.filter((file) => !isPlacedByRule(file)).map((file) => file.path));
-        const result = validateSubmission(raw, files, patches);
+        const patches = await loadPatches(environmentId, target, files.filter((file) => !placed(file)).map((file) => file.path));
+        const result = validateSubmission(raw, files, patches, projectRules);
         if (!result.ok) return { exitCode: 1, stderr: `Not stored. Fix these and submit again:\n- ${result.problems.join("\n- ")}` };
         const stored: StoredSuperDiff = {
           target,
@@ -469,7 +634,7 @@ export default async function plugin(bb: BbPluginApi) {
           acceptedAt: new Date().toISOString(),
         };
         upsertStored.run(threadId, targetKey(target), JSON.stringify(stored));
-        const ruleCount = files.filter(isPlacedByRule).length;
+        const ruleCount = files.filter(placed).length;
         return {
           exitCode: 0,
           stdout: `Stored: ${result.submission.concerns.length} concerns, ${result.submission.annotations.length} annotations, ${ruleCount} files placed by rule. The Diff tab shows it now.`,

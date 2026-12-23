@@ -69,7 +69,7 @@ Source: [`bb-plugin-markdown-editor`](bb-plugin-markdown-editor)
 
 [View in the marketplace](https://getbb.app/marketplace/super-diff)
 
-Group a thread's diff by concern in the Diff tab, with an explanation for each group and notes under the lines that need them.
+Group a thread's diff in the Diff tab: by your project's rules as soon as it opens, or by concern with notes when you ask.
 
 Source: [`bb-plugin-super-diff`](bb-plugin-super-diff)
 

@@ -57,6 +57,11 @@ export type ThreadState =
       data: Loaded | null;
       /** Lines the reviewer pressed Explain this on, whose notes are still being written. */
       explaining?: Explaining[];
+      /**
+       * Set when no Super Diff is stored and `stored` is the diff grouped by
+       * rules instead: the project's own ruleset, or the defaults.
+       */
+      ruled?: "project" | "default";
     };
 
 const svg = (children: ReactNode, className = "") => (
@@ -171,8 +176,9 @@ export function SuperDiffRow({
   const count = (n: number) => Math.round(n * counted);
   // Each concern's ring fills a little after the one above it.
   const filled = (viewed: number, index: number) => Math.round(viewed * Math.max(0, Math.min(1, ringed * (1 + 0.1 * concernLinks.length) - index * 0.1)));
+  const ruled = state.phase === "ready" ? state.ruled : undefined;
   const stale =
-    state.phase === "ready" ? staleText(state.stored, state.data?.files.map((file) => file.path) ?? null, fileCount, changedCount) : null;
+    state.phase === "ready" && ruled === undefined ? staleText(state.stored, state.data?.files.map((file) => file.path) ?? null, fileCount, changedCount) : null;
   const button = (label: ReactNode, onClick?: () => void, { primary = false, disabled = false } = {}) => (
     <button
       type="button"
@@ -236,6 +242,16 @@ export function SuperDiffRow({
             { primary: true, disabled: empty || state.phase === "checking" },
           )
         )}
+        {ruled
+          ? button(
+              <>
+                <SparklesIcon />
+                Generate Super Diff
+              </>,
+              onGenerate,
+              { primary: true },
+            )
+          : null}
         {stale ? (
           <span className="-mr-1.5" style={{ color: "var(--warning-text)" }}>
             <AlertIcon />
@@ -248,7 +264,10 @@ export function SuperDiffRow({
           {state.phase === "generating" &&
             `The thread's agent is reading ${files} files and writing the Super Diff (asked ${ago(Date.parse(state.requestedAt), Date.now())}; it waits its turn if the agent is busy).`}
           {!empty && state.phase === "error" && state.message}
+          {ruled !== undefined &&
+            `${count(concerns)} ${concerns === 1 ? "group" : "groups"} by ${ruled === "project" ? "this project's rules" : "default rules"}`}
           {state.phase === "ready" &&
+            ruled === undefined &&
             (stale ??
               `${count(concerns)} ${concerns === 1 ? "concern" : "concerns"} · ${count(notes)} ${notes === 1 ? "annotation" : "annotations"} · generated ${ago(Date.parse(state.stored.acceptedAt), Date.now())}`)}
         </span>

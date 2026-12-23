@@ -1,6 +1,7 @@
 // The rules shared by the server and the panel: which files the
 // plugin places itself, how a note's anchor finds its line, and the check a
 // submission has to pass. No node or SDK imports: the app bundles this file.
+import { isGeneratedByRules, type Ruleset } from "./rules";
 
 export type DiffTarget =
   | { type: "all" | "branch_committed"; mergeBaseBranch: string }
@@ -97,10 +98,19 @@ export function targetKey(target: DiffTarget): string {
 
 const LOCKFILES = new Set(["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "npm-shrinkwrap.json", "bun.lockb", "Cargo.lock", "Gemfile.lock", "poetry.lock", "composer.lock", "go.sum"]);
 
-/** Files the plugin places in Generated files itself, by rules that hold in any repository. */
-export function isPlacedByRule(file: DiffFile): boolean {
+/**
+ * Files the plugin places in Generated files itself: by rules that hold in any
+ * repository, and by the project ruleset's `generated` patterns when given.
+ */
+export function isPlacedByRule(file: DiffFile, rules?: Ruleset | null): boolean {
   const name = file.path.split("/").pop() ?? file.path;
-  return LOCKFILES.has(name) || name.endsWith(".snap") || file.binary || file.loadMode === "too_large";
+  return (
+    LOCKFILES.has(name) ||
+    name.endsWith(".snap") ||
+    file.binary ||
+    file.loadMode === "too_large" ||
+    (rules != null && isGeneratedByRules(rules, file.path))
+  );
 }
 
 /** Which half of the diff a line belongs to: "new" for added and unchanged lines, "old" for removed ones. */
@@ -152,7 +162,9 @@ export function validateSubmission(
   raw: unknown,
   files: DiffFile[],
   patches: Map<string, string>,
+  rules?: Ruleset | null,
 ): { ok: true; submission: Submission } | { ok: false; problems: string[] } {
+  const placedByRule = (file: DiffFile) => isPlacedByRule(file, rules);
   const problems: string[] = [];
   const body = raw as { concerns?: unknown; annotations?: unknown } | null;
   if (typeof body !== "object" || body === null || !Array.isArray(body.concerns)) {
@@ -174,7 +186,7 @@ export function validateSubmission(
     for (const path of concern.files) {
       const file = typeof path === "string" ? byPath.get(path) : undefined;
       if (file === undefined) problems.push(`${String(path)} is not in this diff.`);
-      else if (isPlacedByRule(file)) problems.push(`${path} is placed by rule in ${GENERATED_TITLE}; leave it out.`);
+      else if (placedByRule(file)) problems.push(`${path} is placed by rule in ${GENERATED_TITLE}; leave it out.`);
       else placed.set(path, (placed.get(path) ?? 0) + 1);
     }
     const paths = concern.files.filter((path): path is string => typeof path === "string");
@@ -190,7 +202,7 @@ export function validateSubmission(
       }
     }
     const others = isString(concern.others) ? concern.others.trim() : undefined;
-    const unsummarized = paths.filter((path) => summaries[path] === undefined && !(byPath.get(path) && isPlacedByRule(byPath.get(path)!)));
+    const unsummarized = paths.filter((path) => summaries[path] === undefined && !(byPath.get(path) && placedByRule(byPath.get(path)!)));
     if (unsummarized.length > 0 && others === undefined) {
       problems.push(
         `${label}: ${unsummarized.length === 1 ? `${unsummarized[0]} has` : `${unsummarized.length} files have`} no summary. Add a line for each in "summaries", or describe them together in "others" when they all change the same way.`,
@@ -206,7 +218,7 @@ export function validateSubmission(
   });
 
   for (const file of files) {
-    if (isPlacedByRule(file)) continue;
+    if (placedByRule(file)) continue;
     const count = placed.get(file.path) ?? 0;
     if (count === 0) problems.push(`${file.path} is in no concern.`);
     if (count > 1) problems.push(`${file.path} is in ${count} concerns.`);

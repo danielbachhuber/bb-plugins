@@ -11,6 +11,7 @@ import { ConcernHeader } from "./concern";
 import { FIXTURE, FIXTURE_NOTES, FIXTURE_VIEWED, LAYOUT_PATCH, LAYOUT_PATH } from "./super-diff.fixtures";
 import { SuperDiffRow, type ConcernLink, type ThreadState } from "./row";
 import { OutlineList } from "./outline";
+import { DEFAULT_RULES, sortByRules } from "./rules";
 
 export default {
   title: "super-diff/Super Diff",
@@ -121,10 +122,47 @@ export const AllConcerns = () => (
   </Frame>
 );
 
-/** Before anything is generated: bb's own diff, with Generate Super Diff on the left of the row. */
+/** While the rules load, or when they can't be read: bb's own diff, with Generate Super Diff on the left of the row. */
 export const NotGenerated = () => (
   <Frame>
     <Row state={{ phase: "idle" }} />
+  </Frame>
+);
+
+const RULED_GROUPS = sortByRules(DEFAULT_RULES, FIXTURE.submission.concerns.flatMap((concern) => concern.files));
+const RULED: ThreadState = {
+  phase: "ready",
+  showing: "super",
+  stored: { ...FIXTURE, acceptedAt: "", submission: { concerns: RULED_GROUPS.map((group) => ({ title: group.title, explanation: group.explanation, files: group.paths })), annotations: [] } },
+  data: null,
+  ruled: "default",
+};
+
+/** Before anything is generated, the files are grouped by rules: the project's own, written once by the super-diff-rules skill, or these defaults. Each group has its one-line explanation, and Generate Super Diff stays beside the toggle. */
+export const GroupedByRules = () => (
+  <Frame>
+    <SuperDiffRow
+      state={RULED}
+      fileCount={FILE_COUNT}
+      onGenerate={() => {}}
+      onShow={() => {}}
+      concernLinks={RULED_GROUPS.map((group, index) => ({ number: index + 1, title: group.title, viewed: group.paths.filter((path) => FIXTURE_VIEWED.has(path)).length, total: group.paths.length }))}
+      current={0}
+    />
+    {RULED_GROUPS.slice(0, 2).map((group, index) => (
+      <ConcernHeader
+        key={group.title}
+        number={index + 1}
+        first={index === 0}
+        title={group.title}
+        explanation={group.explanation}
+        files={group.paths.map((path) => ({ path }))}
+        showList={false}
+        viewed={FIXTURE_VIEWED}
+        onJump={() => {}}
+        onMarkViewed={() => {}}
+      />
+    ))}
   </Frame>
 );
 

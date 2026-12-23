@@ -21,6 +21,7 @@ import {
   type StoredSuperDiff,
   type LineSide,
 } from "./grouping";
+import { sortByRules, type Ruleset } from "./rules";
 
 const REPLACED_ATTR = "data-super-diff-replaced";
 const HOST_ATTR = "data-super-diff-host";
@@ -188,11 +189,30 @@ function useViewedMarks(data: Loaded): {
 }
 
 /**
+ * A grouping by rules, in the shape of a stored Super Diff so the same list
+ * draws it: one concern per group with files, no summaries or notes. Its
+ * empty `acceptedAt` sorts before any real Super Diff's, so one stored later
+ * always counts as newer.
+ */
+function ruledSuperDiff(rules: Ruleset, target: Target, files: FileEntry[]): StoredSuperDiff {
+  const grouped = sortByRules(
+    rules,
+    files.filter((file) => !isPlacedByRule(file, rules)).map((file) => file.path),
+  );
+  return {
+    target,
+    submission: { concerns: grouped.map((group) => ({ title: group.title, explanation: group.explanation, files: group.paths })), annotations: [] },
+    paths: files.map((file) => file.path),
+    acceptedAt: "",
+  };
+}
+
+/**
  * The agent's concerns, in its order, holding the files still on the diff;
  * then Generated files; then any file no concern holds, so every file on the
  * diff is shown exactly once.
  */
-function buildGroups(stored: StoredSuperDiff, files: FileEntry[]): Group[] {
+function buildGroups(stored: StoredSuperDiff, files: FileEntry[], rules: Ruleset | null = null): Group[] {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const shown = new Set<string>();
   const groups: Group[] = [];
@@ -203,7 +223,7 @@ function buildGroups(stored: StoredSuperDiff, files: FileEntry[]): Group[] {
       groups.push({ kind: "concern", title: concern.title, explanation: concern.explanation, files: present, summaries: concern.summaries, others: concern.others });
     }
   }
-  const generated = files.filter((file) => !shown.has(file.path) && isPlacedByRule(file));
+  const generated = files.filter((file) => !shown.has(file.path) && isPlacedByRule(file, rules));
   generated.forEach((file) => shown.add(file.path));
   if (generated.length > 0) {
     groups.push({ kind: "generated", title: GENERATED_TITLE, explanation: "Lockfiles, snapshots, binary files, and files too large to show. Placed by rule.", files: generated });
@@ -313,11 +333,12 @@ function FileCard({
   /** null when bb's Viewed marks are not available, so no checkbox shows. */
   viewed: boolean | null;
   onViewedChange: (file: FileEntry, viewed: boolean) => void;
-  onExplain: (path: string, line: number, side: LineSide, text: string) => void;
+  /** Missing while the list shows a grouping by rules, which has no Super Diff to add a note to. */
+  onExplain?: (path: string, line: number, side: LineSide, text: string) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const explain = useCallback(
-    (line: number, side: LineSide, text: string) => onExplain(file.path, line, side, text),
+    (line: number, side: LineSide, text: string) => onExplain?.(file.path, line, side, text),
     [onExplain, file.path],
   );
   const label = file.previousPath && file.previousPath !== file.path ? `${file.previousPath} -> ${file.path}` : file.path;
@@ -375,7 +396,7 @@ function FileCard({
             <div ref={bodyRef}>
               <Diff patch={patch} path={file.path} view={split ? "split" : "unified"} overflow={wrap ? "wrap" : "scroll"} />
               <NoteRows containerRef={bodyRef} notes={notes} highlightId={highlightId} />
-              <ExplainTrigger containerRef={bodyRef} onExplain={explain} />
+              {onExplain ? <ExplainTrigger containerRef={bodyRef} onExplain={explain} /> : null}
             </div>
           </Boundary>
         ) : (
@@ -447,6 +468,8 @@ function GroupedList({
   explaining,
   onExplain,
   threadId,
+  rules = null,
+  ruled = false,
 }: {
   threadId: string;
   data: Loaded;
@@ -456,11 +479,15 @@ function GroupedList({
   nav: Nav;
   memory: CardMemory;
   explaining: Explaining[];
-  onExplain: (path: string, line: number, side: LineSide, text: string) => void;
+  onExplain?: (path: string, line: number, side: LineSide, text: string) => void;
+  /** The project's ruleset, whose `generated` patterns join Generated files. */
+  rules?: Ruleset | null;
+  /** True when `stored` is a grouping by rules: its groups list no files, since there are no summaries to show. */
+  ruled?: boolean;
 }) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
-  const groups = useMemo(() => buildGroups(stored, data.files), [stored, data]);
+  const groups = useMemo(() => buildGroups(stored, data.files, rules), [stored, data, rules]);
   const preview = useMemo<PreviewSource | null>(
     () =>
       data.rootPath == null
@@ -641,7 +668,7 @@ function GroupedList({
               explanation={group.explanation}
               files={group.files.map((file) => ({ path: file.path, summary: group.summaries?.[file.path] }))}
               others={group.others}
-              showList={group.kind === "concern"}
+              showList={group.kind === "concern" && !ruled}
               viewed={viewed}
               onJump={jumpToFile}
               changed={changed}
@@ -822,6 +849,37 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
     changedCounts.set(data, { stored, count });
     return count;
   };
+  /**
+   * Each thread's rules, from its project or the defaults: one request per
+   * thread, asked again when the window regains focus, so rules stored by
+   * the super-diff-rules skill show without a reload.
+   */
+  type Rules = { rules: Ruleset; source: "project" | "default" };
+  const rulesRequests = new Map<string, Promise<Rules | null>>();
+  const rulesLoaded = new Map<string, Rules>();
+  const rulesOf = (threadId: string) => {
+    let request = rulesRequests.get(threadId);
+    if (request === undefined) {
+      request = callRpc<{ rules: string; source: "project" | "default" }>(pluginId, "superdiff_rules", { threadId })
+        .then((result) => {
+          const rules = { rules: JSON.parse(result.rules) as Ruleset, source: result.source };
+          rulesLoaded.set(threadId, rules);
+          return rules;
+        })
+        .catch(() => {
+          // Tried again on the next focus; meanwhile the tab shows bb's list and the Generate button.
+          rulesRequests.delete(threadId);
+          return null;
+        });
+      rulesRequests.set(threadId, request);
+    }
+    return request;
+  };
+  /** The project's own ruleset, for its `generated` patterns; null with only the defaults, or before it loads. */
+  const projectRulesOf = (threadId: string) => {
+    const loaded = rulesLoaded.get(threadId);
+    return loaded?.source === "project" ? loaded.rules : null;
+  };
   const memories = new Map<string, CardMemory>();
   // One stable callback per key, so the list's hover buttons are not rewired on every render.
   const explainers = new Map<string, (path: string, line: number, side: LineSide, text: string) => void>();
@@ -900,9 +958,51 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
       );
       if (result.explaining.length > 0) void watchExplains(threadId, selection);
       if (stored !== null) void show(threadId, selection, "super");
+      else void groupByRules(threadId, selection);
     }
     schedule();
   };
+
+  /**
+   * With no Super Diff stored, groups the diff by the thread's rules and
+   * shows that instead of bb's list. Leaves the Generate button alone if the
+   * rules or diff can't be read, or the state moved on while they loaded.
+   * Keeps whichever view was on show when it groups again.
+   */
+  const groupByRules = async (threadId: string, selection: string) => {
+    const key = keyOf(threadId, selection);
+    const ruledNow = (state: ThreadState | undefined) => state?.phase === "idle" || (state?.phase === "ready" && state.ruled !== undefined);
+    if (!ruledNow(states.get(key))) return;
+    try {
+      const context = await contextOf(threadId, selection);
+      if (typeof context === "string") return;
+      const rules = await rulesOf(threadId);
+      if (rules === null) return;
+      const data = await loadDiff(context);
+      const latest = states.get(key);
+      if (!ruledNow(latest)) return;
+      states.set(key, {
+        phase: "ready",
+        showing: latest?.phase === "ready" ? latest.showing : "super",
+        stored: ruledSuperDiff(rules.rules, context.target, data.files),
+        data,
+        ruled: rules.source,
+      });
+      schedule();
+    } catch {
+      // The Generate button stays, as before rules existed.
+    }
+  };
+
+  const onFocus = () => {
+    rulesRequests.clear();
+    if (shownKey === null) return;
+    const state = states.get(shownKey);
+    const [threadId, ...rest] = shownKey.split("|");
+    if (threadId && state?.phase === "ready" && state.ruled !== undefined) void groupByRules(threadId, rest.join("|"));
+  };
+  window.addEventListener("focus", onFocus);
+  signal.addEventListener("abort", () => window.removeEventListener("focus", onFocus));
 
   /** Asks the server for a stored Super Diff, once per thread and target. */
   const check = async (threadId: string, selection: string) => {
@@ -959,7 +1059,7 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
         if (result === null || acceptedAtOf(latest) !== known) continue;
         const stored = result.stored === null ? null : (JSON.parse(result.stored) as StoredSuperDiff);
         cache.set(key, stored);
-        if (latest?.phase === "ready" && stored !== null && !asked) {
+        if (latest?.phase === "ready" && latest.ruled === undefined && stored !== null && !asked) {
           // Keeps the loaded diff and whichever view is on show.
           states.set(key, { ...latest, stored, explaining: result.explaining });
           schedule();
@@ -993,7 +1093,8 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
       const data = await loadDiff(after);
       const latest = states.get(key);
       if (latest?.phase === "ready" && latest.stored === current.stored) {
-        states.set(key, { ...latest, data });
+        const rules = latest.ruled !== undefined ? rulesLoaded.get(threadId) : undefined;
+        states.set(key, { ...latest, data, ...(rules ? { stored: ruledSuperDiff(rules.rules, after.target, data.files) } : {}) });
         schedule();
       }
     } catch (cause) {
@@ -1005,7 +1106,7 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
   const explain = async (threadId: string, selection: string, path: string, line: number, side: LineSide, text: string) => {
     const key = keyOf(threadId, selection);
     const current = states.get(key);
-    if (current?.phase !== "ready") return;
+    if (current?.phase !== "ready" || current.ruled !== undefined) return;
     if (current.explaining?.some((entry) => entry.path === path && entry.line === line && entry.side === side)) return;
     try {
       const context = await contextOf(threadId, selection);
@@ -1154,7 +1255,11 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
     if (!rowHost.isConnected || rowHost.previousElementSibling !== layout) layout.after(rowHost);
     const key = keyOf(threadId, selection);
     shownKey = key;
-    if (!states.has(key)) void check(threadId, selection);
+    if (!states.has(key)) {
+      void check(threadId, selection);
+      // A stored Super Diff needs them too, for the project's Generated files patterns.
+      if (!rulesLoaded.has(threadId)) void rulesOf(threadId).then(schedule);
+    }
     const lastSummary = summaries.get(key);
     if (summary !== "" && summary !== lastSummary) {
       summaries.set(key, summary);
@@ -1219,7 +1324,9 @@ function mount(pluginId: string, signal: AbortSignal): () => void {
         nav={nav}
         memory={memoryOf(key)}
         explaining={state.explaining ?? []}
-        onExplain={explainers.get(key) ?? setExplainer(key, threadId, selection)}
+        onExplain={state.ruled !== undefined ? undefined : (explainers.get(key) ?? setExplainer(key, threadId, selection))}
+        rules={projectRulesOf(threadId)}
+        ruled={state.ruled !== undefined}
       />,
     );
   };
