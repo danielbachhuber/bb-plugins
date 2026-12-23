@@ -5,7 +5,17 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { BubbleChatAddIcon, BubbleChatIcon, Copy01Icon, Tick02Icon, UserAdd01Icon } from "@hugeicons/core-free-icons";
+import {
+  BubbleChatAddIcon,
+  BubbleChatIcon,
+  Bug01Icon,
+  CircleIcon,
+  Copy01Icon,
+  SparklesIcon,
+  TaskDone01Icon,
+  Tick02Icon,
+  UserAdd01Icon,
+} from "@hugeicons/core-free-icons";
 
 import { writeLinkToClipboard } from "../copy-link/copy-link";
 import { cn } from "../lib/cn";
@@ -112,6 +122,9 @@ function RowAction({
   );
 }
 
+/** One chip style for the type and every label. */
+const LABEL_CHIP = "max-w-32 truncate rounded-full border border-border px-1.5 text-[11px] leading-4 text-muted-foreground";
+
 /** At most this many label chips; the rest count as "+N". */
 const MAX_LABELS = 3;
 
@@ -123,7 +136,7 @@ export function Labels({ names }: { names: readonly string[] }) {
   return (
     <span className="flex shrink-0 items-center gap-1" title={names.join(", ")}>
       {shown.map((name) => (
-        <span key={name} className="max-w-32 truncate rounded-full border border-border px-1.5 text-[11px] leading-4 text-muted-foreground">
+        <span key={name} className={LABEL_CHIP}>
           {name}
         </span>
       ))}
@@ -132,10 +145,14 @@ export function Labels({ names }: { names: readonly string[] }) {
   );
 }
 
-/** GitHub's issue type, such as Bug, drawn before the labels and a little stronger. */
+/** Glyphs for GitHub's default issue types; a type an organization adds gets a dot. */
+const TYPE_ICONS: Record<string, IconSvgElement> = { Bug: Bug01Icon, Task: TaskDone01Icon, Feature: SparklesIcon };
+
+/** GitHub's issue type, such as Bug: a label chip with the type's glyph inside, drawn before the labels. */
 export function IssueType({ name }: { name: string }) {
   return (
-    <span className="shrink-0 rounded bg-muted px-1.5 text-[11px] font-medium leading-4 text-foreground" title={`Type: ${name}`}>
+    <span className={cn(LABEL_CHIP, "inline-flex shrink-0 items-center gap-0.5")} title={`Type: ${name}`}>
+      <HugeiconsIcon icon={TYPE_ICONS[name] ?? CircleIcon} aria-hidden="true" className="size-3 shrink-0" />
       {name}
     </span>
   );
