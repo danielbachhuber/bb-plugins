@@ -128,19 +128,47 @@ const LABEL_CHIP = "max-w-32 truncate rounded-full border border-border px-1.5 t
 /** At most this many label chips; the rest count as "+N". */
 const MAX_LABELS = 3;
 
-/** An issue's labels as small neutral chips after its title. */
-export function Labels({ names }: { names: readonly string[] }) {
+/** A chip the list can filter by: a button when it can, plain text when it cannot. */
+function Chip({ className, title, onPick, children }: { className: string; title: string; onPick?: () => void; children: ReactNode }) {
+  if (onPick === undefined) {
+    return (
+      <span className={className} title={title}>
+        {children}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      title={`${title}. Show only these`}
+      onClick={onPick}
+      className={cn(className, "cursor-pointer hover:border-foreground/30 hover:text-foreground")}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * An issue's labels as small neutral chips after its title. With `onPick`,
+ * each is a button that filters the list to that label.
+ */
+export function Labels({ names, onPick }: { names: readonly string[]; onPick?: (name: string) => void }) {
   if (names.length === 0) return null;
   const shown = names.slice(0, MAX_LABELS);
   const more = names.length - shown.length;
   return (
-    <span className="flex shrink-0 items-center gap-1" title={names.join(", ")}>
+    <span className="flex shrink-0 items-center gap-1">
       {shown.map((name) => (
-        <span key={name} className={LABEL_CHIP}>
+        <Chip key={name} className={LABEL_CHIP} title={name} onPick={onPick && (() => onPick(name))}>
           {name}
-        </span>
+        </Chip>
       ))}
-      {more > 0 ? <span className="text-[11px] leading-4 text-muted-foreground">+{more}</span> : null}
+      {more > 0 ? (
+        <span className="text-[11px] leading-4 text-muted-foreground" title={names.slice(MAX_LABELS).join(", ")}>
+          +{more}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -149,12 +177,12 @@ export function Labels({ names }: { names: readonly string[] }) {
 const TYPE_ICONS: Record<string, IconSvgElement> = { Bug: Bug01Icon, Task: TaskDone01Icon, Feature: SparklesIcon };
 
 /** GitHub's issue type, such as Bug: a label chip with the type's glyph inside, drawn before the labels. */
-export function IssueType({ name }: { name: string }) {
+export function IssueType({ name, onPick }: { name: string; onPick?: (name: string) => void }) {
   return (
-    <span className={cn(LABEL_CHIP, "inline-flex shrink-0 items-center gap-0.5")} title={`Type: ${name}`}>
+    <Chip className={cn(LABEL_CHIP, "inline-flex shrink-0 items-center gap-0.5")} title={`Type: ${name}`} onPick={onPick && (() => onPick(name))}>
       <HugeiconsIcon icon={TYPE_ICONS[name] ?? CircleIcon} aria-hidden="true" className="size-3 shrink-0" />
       {name}
-    </span>
+    </Chip>
   );
 }
 
@@ -166,6 +194,8 @@ export function ItemRow({
   assignees,
   labels,
   issueType,
+  onLabel,
+  onIssueType,
   threadId: listedThreadId,
   onThread,
 }: {
@@ -180,6 +210,10 @@ export function ItemRow({
   labels?: readonly string[];
   /** GitHub's issue type, such as Bug, drawn before the labels. */
   issueType?: string | null;
+  /** Filters the list to a label; without it the chips are plain text. */
+  onLabel?: (name: string) => void;
+  /** Filters the list to an issue type; without it the chip is plain text. */
+  onIssueType?: (name: string) => void;
   /** The thread this plugin started for the row, if it started one. */
   threadId: string | null;
   /** Opens the thread when there is one, and otherwise offers to start one. */
@@ -215,8 +249,8 @@ export function ItemRow({
           <UrlLink href={url} className="min-w-0 truncate hover:underline">
             <span className="tabular-nums text-muted-foreground">#{number}</span> {title}
           </UrlLink>
-          {issueType ? <IssueType name={issueType} /> : null}
-          {labels === undefined ? null : <Labels names={labels} />}
+          {issueType ? <IssueType name={issueType} onPick={onIssueType} /> : null}
+          {labels === undefined ? null : <Labels names={labels} onPick={onLabel} />}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">
           {assignees === undefined ? null : <Assignees logins={assignees} />}
