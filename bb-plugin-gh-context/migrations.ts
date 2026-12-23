@@ -423,4 +423,10 @@ export const MIGRATIONS = [
      PRIMARY KEY (repo, number)
    )`,
   `DROP TABLE IF EXISTS pull_request_answered`,
+  // The repository the Dashboard shows, chosen from its title. One row; until
+  // it is chosen, the Dashboard's repository setting stands in.
+  `CREATE TABLE IF NOT EXISTS dashboard_selection (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     repository TEXT NOT NULL
+   )`,
 ];

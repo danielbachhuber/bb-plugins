@@ -86,7 +86,10 @@ name narrows its milestones by title, and one beside a milestone's open issues
 narrows them by title, number, assignee, type, or label. The
 **Dashboard** charts how people contribute to one repository over a period
 you pick, from a local mirror of its pull requests, reviews, issues, and
-releases, with a page for each person and team.
+releases, with a page for each person and team, and a list of every open
+issue and pull request. Its title switches between the repositories you have
+added to it. Only the repository shown syncs, so adding one is what imports
+its history.
 
 ## For agents
 
@@ -113,8 +116,9 @@ plugin settings. Each page has its own group, prefixed with its name:
   closing pull request opens.
 - **Milestones:** sync interval, the period for added and closed counts, and
   extra repositories.
-- **Dashboard:** the repository it charts, as `owner/name`, and how many years
-  of history to keep.
+- **Dashboard:** the repository it opens on before you pick one from its
+  title, as `owner/name`, how many years of history to keep, and how long a
+  repository you switched away from keeps its mirror.
 
 ## Requirements
 
@@ -131,14 +135,22 @@ search plus about one query per repository. The Pull requests sweep reads
 the review threads, including the unanswered comments' text, in one more
 GraphQL call per hundred pull requests, at about two points each. The Milestones page makes one
 GraphQL call per repository every 30 minutes, including the Dashboard's, and
-the Dashboard's mirror syncs when the page opens and is over 30 minutes old.
+the Dashboard's mirror of the repository shown syncs when the page opens or
+switches to it and is over 30 minutes old. A repository you switched away
+from makes no calls, and a sync running when you switch stops and resumes
+from where it stopped on your next visit. A repository added to the
+Dashboard's list costs about one call per 50 pull requests or issues the
+first time, then a few calls per sync.
 
 Notes, holds, and seen comment counts stay until you clear them, and a
 thread's links go when it is archived. A pull request or issue on no page's list
 is deleted a day after it was last fetched. The Dashboard's first sync backfills
 two years, and after each sync it deletes the closed pull requests and issues
 GitHub last updated longer ago than its keep history setting (2 years by default, 0 to
-keep everything), with their reviews and events. This makes no GitHub calls.
+keep everything), with their reviews and events. A repository not shown for
+longer than the forget setting (90 days by default, 0 to keep every one) is
+deleted from the mirror after the next sync, and removing one from the
+title's list deletes it at once. This makes no GitHub calls.
 Once a quarter of the file and at least 32 MB is free, it is compacted.
 
 ## Related plugins

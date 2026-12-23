@@ -25,7 +25,7 @@ const merged: PullRequestWithActivity = {
 
 function cli(overrides: Partial<CliDeps> = {}) {
   return defineCli({ name: "gh-context", summary: "test", commands: dashboardCli({
-    repository: "acme/widgets",
+    repository: () => "acme/widgets",
     pullRequests: () => [merged],
     issues: () => [],
     teams: () => new Map(),
@@ -97,7 +97,7 @@ describe("bb gh-context dashboard activity", () => {
   });
 
   it("says when no repository is set", async () => {
-    const result = await cli({ repository: null }).run(
+    const result = await cli({ repository: () => null }).run(
       ["dashboard", "activity", "hubber", "--from", "2026-10-01", "--to", "2026-10-31", "--json"],
       {},
     );

@@ -163,6 +163,7 @@ export function DashboardView({
   onLoadOlderReleases,
   now = Date.now(),
   initialHovered,
+  switcher = null,
 }: {
   selection: Selection;
   onSelect: (selection: Selection) => void;
@@ -182,6 +183,8 @@ export function DashboardView({
   now?: number;
   /** A bucket to show hovered on the first person's chart, for stories. */
   initialHovered?: number;
+  /** The repository switcher, in the title. */
+  switcher?: ReactNode;
 }) {
   const message = error ?? data?.sync.error ?? null;
   const backfill = data === null ? null : backfillLine(data.sync);
@@ -196,7 +199,8 @@ export function DashboardView({
           onOpenPerson={onOpenPerson}
           onOpenTeam={onOpenTeam}
           period={<PeriodPicker selection={selection} onSelect={onSelect} />}
-          loading={data === null && error === null}
+          loading={data === null && error === null && switcher === null}
+          switcher={switcher}
         />
 
         {/* Below the toolbar rather than in it: the sentence is long enough to push
@@ -211,9 +215,8 @@ export function DashboardView({
           <div className="mt-6 rounded-lg border border-border bg-card p-4 text-sm">
             <p className="font-medium">Choose a repository to chart</p>
             <p className="mt-1 text-muted-foreground">
-              Set it with{" "}
-              <code className="rounded bg-muted px-1">bb plugin config gh-context set dashboardRepository owner/name</code>,
-              then reload the plugin.
+              Add one from the title above. Only the repository shown syncs, and its first sync imports two years of
+              its pull requests and issues.
             </p>
           </div>
         ) : null}

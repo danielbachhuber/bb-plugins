@@ -359,3 +359,52 @@ describe("trimHistory", () => {
     expect(createStore(openDb()).reclaim()).toBe(0);
   });
 });
+
+describe("the repository the Dashboard shows", () => {
+  const state = (syncedAt: number | null) => ({
+    highWater: null,
+    backfillCursor: null,
+    backfillDone: true,
+    issues: { highWater: null, backfillCursor: null, backfillDone: true },
+    syncedAt,
+  });
+
+  it("remembers the one picked, and has none before", () => {
+    const store = openStore();
+    expect(store.selectedRepository()).toBeNull();
+    store.selectRepository("acme/widgets");
+    store.selectRepository("acme/gadgets");
+    expect(store.selectedRepository()).toBe("acme/gadgets");
+  });
+
+  it("lists each repository a sync has started on, with when it last finished", () => {
+    const store = openStore();
+    store.saveSyncState("acme/widgets", state(500));
+    store.saveSyncState("acme/gadgets", state(null));
+    expect(store.mirroredRepositories()).toEqual([
+      { repository: "acme/gadgets", syncedAt: null },
+      { repository: "acme/widgets", syncedAt: 500 },
+    ]);
+  });
+
+  it("forgets one repository's mirror and leaves the others", () => {
+    const db = openDb();
+    const store = createStore(db, () => 1_000);
+    store.upsertPullRequests("acme/widgets", [node()]);
+    store.upsertPullRequests("acme/gadgets", [node({ id: "PR_9", number: 9, reviews: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, timelineItems: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } })]);
+    store.upsertIssues("acme/widgets", [issueNode(5)]);
+    store.replaceTeams("acme/widgets", new Map([["core", ["octocat"]]]));
+    store.saveSyncState("acme/widgets", state(500));
+    store.saveSyncState("acme/gadgets", state(600));
+
+    expect(store.forgetRepository("acme/widgets")).toEqual({ pullRequests: 1, issues: 1 });
+    expect(store.readActivity("acme/widgets", 0)).toEqual([]);
+    expect(store.readIssues("acme/widgets", 0)).toEqual([]);
+    expect(store.readTeams("acme/widgets").size).toBe(0);
+    expect(store.mirroredRepositories().map((m) => m.repository)).toEqual(["acme/gadgets"]);
+    expect(store.readActivity("acme/gadgets", 0).map((pr) => pr.number)).toEqual([9]);
+    const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    expect(count("dashboard_pull_request_reviews")).toBe(0);
+    expect(count("dashboard_pull_request_timeline_items")).toBe(0);
+  });
+});

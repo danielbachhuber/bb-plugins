@@ -12,6 +12,7 @@ import {
 import { SyncStatus as SyncStatusBar } from "@danielbachhuber/bb-plugin-component-library/sync-status";
 
 import { DashboardView } from "@/dashboard/components/dashboard-view";
+import { RepositorySwitcher } from "@/dashboard/components/repository-switcher";
 import { PersonView } from "@/dashboard/components/person-view";
 import { MilestoneView } from "@/dashboard/components/milestone-view";
 import { StageView } from "@/dashboard/components/stage-view";
@@ -28,6 +29,7 @@ import {
   type OpenQuery,
   type PeopleActivityResult,
   type PersonActivityResult,
+  type Repositories,
   STAGE_KEYS,
   type MilestoneDetailResult,
   type StageDetailResult,
@@ -231,6 +233,18 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
     },
     [],
   );
+  // The repositories added to the title's switcher. Picking one makes every
+  // read below, and the sync, follow it; the realtime event re-reads them all.
+  const repositories = useDashboardData<Repositories>(() => rpc.call("dashboard.repositories", null), [rpc]);
+  const selectedRepository = repositories.data?.selected ?? null;
+  const selectRepository = useCallback(
+    (repository: string) => rpc.call("dashboard.select_repository", { repository }).then(repositories.reload),
+    [rpc, repositories.reload],
+  );
+  const removeRepository = useCallback(
+    (repository: string) => rpc.call("dashboard.remove_repository", { repository }).then(repositories.reload),
+    [rpc, repositories.reload],
+  );
   const { projectId: openedFrom } = useBbContext();
   // The project checked out from the repository comes first, so a thread
   // starts where the code is, whichever project the page was opened from.
@@ -245,7 +259,7 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
     return () => {
       live = false;
     };
-  }, [rpc]);
+  }, [rpc, selectedRepository]);
   const projectId = repositoryProject ?? openedFrom ?? null;
   const box = useStartThreadBox<StartThreadDraft & { thread: ThreadSeed }>({
     navigate,
@@ -291,7 +305,8 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
       subject === null && stage === null && list === null && milestone === null
         ? rpc.call("dashboard.people_activity", { range })
         : Promise.resolve(null),
-    [rpc, range, subject, stage, list, milestone],
+    [rpc, range, subject, stage, list, milestone, selectedRepository],
+    selectedRepository ?? "",
   );
   const milestoneDetail = useDashboardData<MilestoneDetailResult | null>(
     () => (milestone === null ? Promise.resolve(null) : rpc.call("dashboard.milestone_detail", { number: milestone, range })),
@@ -488,6 +503,9 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
       onOpenList={openItemsList}
       onOpenMilestone={openMilestone}
       onLoadOlderReleases={(before, count) => rpc.call("dashboard.older_releases", { before, count })}
+      switcher={
+        <RepositorySwitcher repositories={repositories.data} onSelect={selectRepository} onRemove={removeRepository} />
+      }
     />
   );
 }

@@ -588,18 +588,19 @@ export default async function plugin(bb: BbPluginApi) {
   registerPullRequests(bb, shared);
   registerIssues(bb, shared);
   // The Dashboard reads its milestones from the Milestones page's rows, so
-  // that page syncs the Dashboard's repository as well. The Dashboard
-  // registers after it, so the Milestones page waits for the answer.
-  let dashboardRepository!: (repository: string | null) => void;
-  const dashboardRepositoryKnown = new Promise<string | null>((resolve) => {
-    dashboardRepository = resolve;
+  // that page syncs the Dashboard's repository as well, whichever is on
+  // screen at each sync. The Dashboard registers after it, so the Milestones
+  // page waits for it.
+  let dashboardKnown!: (current: () => string | null) => void;
+  const dashboardRepository = new Promise<() => string | null>((resolve) => {
+    dashboardKnown = resolve;
   });
-  registerMilestones(bb, { ...shared, dashboardRepository: () => dashboardRepositoryKnown });
+  registerMilestones(bb, { ...shared, dashboardRepository: async () => (await dashboardRepository)() });
   const dashboard = await registerDashboard(bb, shared).catch((error: unknown) => {
-    dashboardRepository(null);
+    dashboardKnown(() => null);
     throw error;
   });
-  dashboardRepository(dashboard.repository);
+  dashboardKnown(dashboard.repository);
 
   // One `bb gh-context` command, with each page's subcommands under it.
   bb.cli.register(

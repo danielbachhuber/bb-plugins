@@ -4,7 +4,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createGhRunner, createSyncUsage, GhUnavailableError, REPO_SLUG_PATTERN } from "@danielb/gh-shared/gh";
 import { matchProjectForRepo, toProjectCandidates } from "@danielb/gh-shared/projects";
 
-import { rpcContract, DASHBOARD_CHANNEL, type SyncStatus } from "./contract.js";
+import { rpcContract, DASHBOARD_CHANNEL, type Repositories, type SyncStatus } from "./contract.js";
 import { ghGraphql } from "./mirror/gh.js";
 import { authorActivity } from "./review/authors.js";
 import { peopleActivity, teamReviewActivity } from "./review/people.js";
@@ -68,7 +68,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
     dashboardRepository: {
       type: "string",
       label: "Dashboard: repository",
-      description: "The repository to chart, as owner/name.",
+      description: "The repository the Dashboard opens on until another is picked from its title, as owner/name.",
       default: "",
     },
     dashboardKeepYears: {
@@ -79,16 +79,30 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
       options: ["0", "1", "2", "3", "5"],
       default: "2",
     },
+    dashboardForgetDays: {
+      type: "select",
+      label: "Dashboard: forget a repository after (days)",
+      description:
+        "A repository switched away from is deleted from the mirror once it has not synced for this long. Its next visit backfills again. 0 keeps every repository.",
+      options: ["0", "30", "90", "180"],
+      default: "90",
+    },
   });
-  const { dashboardRepository: rawRepository, dashboardKeepYears } = await settings.get();
+  const { dashboardRepository: rawRepository, dashboardKeepYears, dashboardForgetDays } = await settings.get();
+  const forgetMs = Number(dashboardForgetDays) * 24 * 3_600_000;
   // A year here is 366 days, so 2 matches the first sync's backfill exactly.
   const keepMs = Number(dashboardKeepYears) * 366 * 24 * 3_600_000;
   const ghPath = await shared.ghPath();
-  const repository = rawRepository.trim();
-  const configured = REPO_SLUG_PATTERN.test(repository);
-  if (repository !== "" && !configured) bb.log.warn(`repository setting "${repository}" is not owner/name`);
+  const setting = rawRepository.trim();
+  const settingValid = REPO_SLUG_PATTERN.test(setting);
+  if (setting !== "" && !settingValid) bb.log.warn(`repository setting "${setting}" is not owner/name`);
 
   const store = createStore(shared.db as never);
+  // The repository on screen: the one last picked from the title, or the
+  // setting's. Every read and sync below is for this one only, so a
+  // repository switched away from makes no more GitHub calls.
+  let repository = store.selectedRepository() ?? (settingValid ? setting : "");
+  let configured = REPO_SLUG_PATTERN.test(repository);
   const milestoneStore = createMilestoneStore(shared.db as never);
   /**
    * The repository's open milestones, from the Milestones page's rows, which
@@ -112,14 +126,14 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
   // Releasing is by thread, across both kinds, so one watcher covers both.
   releaseWhenArchived(bb, links.pull, () => bb.realtime.publish(DASHBOARD_CHANNEL, { releasedAt: Date.now() }));
 
-  let running: Promise<void> | null = null;
+  let running: { repository: string; done: Promise<void>; abort: AbortController } | null = null;
   let lastError: string | null = null;
 
   function status(): SyncStatus {
     const state = store.syncState(repository);
     return {
       syncedAt: state.syncedAt,
-      running: running !== null,
+      running: running !== null && running.repository === repository,
       backfillDone: state.backfillDone && state.issues.backfillDone,
       pullRequests: configured ? store.pullRequestCount(repository) : 0,
       issues: configured ? store.issueCount(repository) : 0,
@@ -128,17 +142,25 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
     };
   }
 
-  /** Starts a sync unless one is running; callers share the one in flight. */
+  /**
+   * Starts a sync of the repository on screen unless one is running; callers
+   * share the one in flight. A sync of a repository switched away from is
+   * stopped by the switch, and its backfill resumes from its saved cursor
+   * when it is shown again.
+   */
   function startSync(): void {
     if (!configured || running !== null) return;
     const started = Date.now();
-    running = syncUsage
+    const syncing = repository;
+    const abort = new AbortController();
+    const signal = AbortSignal.any([aborter.signal, abort.signal]);
+    const done = syncUsage
       .measure(gh, (counted) =>
         runSync({
           store,
           query: ghGraphql(counted),
-          repository,
-          signal: aborter.signal,
+          repository: syncing,
+          signal,
           onPage: () => bb.realtime.publish(DASHBOARD_CHANNEL, null),
         }),
       )
@@ -149,26 +171,71 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
           if (trimmed.pullRequests + trimmed.issues > 0) {
             bb.log.info(`trimmed ${trimmed.pullRequests} pull requests and ${trimmed.issues} issues older than ${dashboardKeepYears} years`);
           }
+          forgetUnvisited(Date.now());
           const freed = store.reclaim();
           if (freed > 0) bb.log.info(`reclaimed ${Math.round(freed / 1_048_576)} MB`);
         } catch (error) {
           bb.log.warn(`could not trim the Dashboard's history: ${messageOf(error)}`);
         }
         bb.log.info(
-          `synced ${repository}: ${result.pullRequests} pull requests, ${result.issues} issues and ` +
+          `synced ${syncing}: ${result.pullRequests} pull requests, ${result.issues} issues and ` +
             `${result.releases} releases in ` +
             `${result.calls} calls, ${Date.now() - started} ms`,
         );
       })
       .catch((error: unknown) => {
-        if (aborter.signal.aborted) return;
+        if (signal.aborted) return;
         lastError = error instanceof GhUnavailableError ? error.message : `Sync failed: ${messageOf(error)}`;
-        bb.log.warn(`sync of ${repository} failed: ${error instanceof GhUnavailableError ? error.detail : messageOf(error)}`);
+        bb.log.warn(`sync of ${syncing} failed: ${error instanceof GhUnavailableError ? error.detail : messageOf(error)}`);
       })
       .finally(() => {
-        running = null;
-        if (!aborter.signal.aborted) bb.realtime.publish(DASHBOARD_CHANNEL, null);
+        if (running?.done === done) running = null;
+        if (aborter.signal.aborted) return;
+        bb.realtime.publish(DASHBOARD_CHANNEL, null);
+        // Switched while this one ran: the new repository's turn.
+        if (syncing !== repository) syncIfStale();
       });
+    running = { repository: syncing, done, abort };
+  }
+
+  /** Syncs the repository on screen when its mirror is over 30 minutes old. */
+  function syncIfStale(): void {
+    if (!configured) return;
+    const { syncedAt } = store.syncState(repository);
+    if (syncedAt === null || Date.now() - syncedAt > STALE_AFTER_MS) startSync();
+  }
+
+  /**
+   * Deletes the mirror of each repository not on screen whose last sync is
+   * older than the forget setting. Syncs happen only while a repository is on
+   * screen, so its last sync is when it was last looked at. No GitHub calls.
+   */
+  function forgetUnvisited(now: number): void {
+    if (forgetMs <= 0) return;
+    for (const mirrored of store.mirroredRepositories()) {
+      if (mirrored.repository.toLowerCase() === repository.toLowerCase()) continue;
+      // A backfill that never finished has no syncedAt; it goes on the same terms.
+      if (mirrored.syncedAt !== null && now - mirrored.syncedAt <= forgetMs) continue;
+      const forgotten = store.forgetRepository(mirrored.repository);
+      bb.log.info(`forgot ${mirrored.repository}: ${forgotten.pullRequests} pull requests and ${forgotten.issues} issues`);
+    }
+  }
+
+  /**
+   * The switcher's list: the setting's repository and each one added from the
+   * title, which is each one mirrored. Nothing is listed, or imported, until
+   * someone adds it. No GitHub or project calls.
+   */
+  function repositories(): Repositories {
+    const choices = new Map<string, { repository: string; syncedAt: number | null }>();
+    for (const mirrored of store.mirroredRepositories()) choices.set(mirrored.repository.toLowerCase(), mirrored);
+    for (const slug of [settingValid ? setting : "", configured ? repository : ""]) {
+      if (slug !== "" && !choices.has(slug.toLowerCase())) choices.set(slug.toLowerCase(), { repository: slug, syncedAt: null });
+    }
+    return {
+      selected: configured ? repository : null,
+      repositories: [...choices.values()].sort((a, b) => a.repository.localeCompare(b.repository)),
+    };
   }
 
   /** Adds the thread each row started, which is null for most of them. */
@@ -200,7 +267,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
   }
 
   const cli = dashboardCli({
-      repository: configured ? repository : null,
+      repository: () => (configured ? repository : null),
       pullRequests: () => store.readActivity(repository, 0),
       issues: () => store.readIssues(repository, 0),
       teams: () => store.readTeams(repository),
@@ -221,8 +288,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
           velocity: { merge: NO_FLOWS, review: NO_FLOWS }, closedIssues: { types: [], notPlanned: [], duplicate: [] }, milestones: [],
           authors: [], people: [], teams: [], organization: null, everyone: [], everyTeam: [], sync: status() };
       }
-      const { syncedAt } = store.syncState(repository);
-      if (syncedAt === null || Date.now() - syncedAt > STALE_AFTER_MS) startSync();
+      syncIfStale();
       const now = Date.now();
       const buckets = bucketsFor(range);
       // A stage's queue is what is in it now, whatever the period, so the
@@ -274,8 +340,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
           sync: status(),
         };
       }
-      const { syncedAt } = store.syncState(repository);
-      if (syncedAt === null || Date.now() - syncedAt > STALE_AFTER_MS) startSync();
+      syncIfStale();
       const now = Date.now();
       const buckets = bucketsFor(range);
       const teamMembers = store.readTeams(repository);
@@ -329,8 +394,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
     "dashboard.milestone_detail": ({ number, range }) => {
       const empty = { open: [], closed: [], history: { at: [], total: [], closed: [] } };
       if (!configured) return { repository: null, buckets: [], milestone: null, ...empty, everyone: [], everyTeam: [], sync: status() };
-      const { syncedAt } = store.syncState(repository);
-      if (syncedAt === null || Date.now() - syncedAt > STALE_AFTER_MS) startSync();
+      syncIfStale();
       const buckets = bucketsFor(range);
       const prs = store.readActivity(repository, 0);
       const issues = store.readIssues(repository, 0);
@@ -385,10 +449,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
       const waiting = queryWaiting(waitingNow, waitingQuery);
       const paging = pageOf(waiting.length, waitingPage);
       const kind: ThreadKind = stage === "triage" || stage === "ownership" ? "issue" : "pull";
-      if (configured) {
-        const { syncedAt } = store.syncState(repository);
-        if (syncedAt === null || Date.now() - syncedAt > STALE_AFTER_MS) startSync();
-      }
+      syncIfStale();
       return {
         repository: configured ? repository : null,
         buckets,
@@ -417,13 +478,15 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
      * title, then remembers the thread so the row can offer to open it.
      */
     "dashboard.start_thread": async ({ kind, number, title, request }) => {
+      // The row came from the repository on screen when it was clicked.
+      const repo = repository;
       const thread = await bb.sdk.threads.spawn({
         // The composer validated this; `threads.spawn` validates it again.
         ...(request as unknown as Parameters<typeof bb.sdk.threads.spawn>[0]),
         title,
       });
-      links[kind].link(repository, number, thread.id, "spawned");
-      bb.log.info(`started ${thread.id} for ${kind} #${number} in ${repository}`);
+      links[kind].link(repo, number, thread.id, "spawned");
+      bb.log.info(`started ${thread.id} for ${kind} #${number} in ${repo}`);
       bb.realtime.publish(DASHBOARD_CHANNEL, { startedAt: Date.now() });
       return { threadId: thread.id };
     },
@@ -435,9 +498,10 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
      * queues them in list order; a row that fails is reported, not retried.
      */
     "dashboard.start_batch": async ({ kind, title, rows, request }) => {
+      const repo = repository;
       const composed = request as unknown as Parameters<typeof bb.sdk.threads.spawn>[0];
       const main = await bb.sdk.threads.spawn({ ...composed, title });
-      bb.log.info(`started ${main.id} for a batch of ${rows.length} ${kind}s in ${repository}`);
+      bb.log.info(`started ${main.id} for a batch of ${rows.length} ${kind}s in ${repo}`);
       const subthreads: Array<{ number: number; threadId: string }> = [];
       const failed: Array<{ number: number; error: string }> = [];
       for (const row of rows) {
@@ -445,7 +509,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
           const thread = await bb.sdk.threads.spawn(
             subthreadRequest(request, kind, row, rows.length, main.id) as unknown as Parameters<typeof bb.sdk.threads.spawn>[0],
           );
-          links[kind].link(repository, row.number, thread.id, "spawned");
+          links[kind].link(repo, row.number, thread.id, "spawned");
           subthreads.push({ number: row.number, threadId: thread.id });
         } catch (error) {
           bb.log.warn(`could not start a subthread for ${kind} #${row.number}: ${messageOf(error)}`);
@@ -462,8 +526,7 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
           paging: { page: 0, pages: 1, from: 0, to: 0, total: 0 }, everyone: [], everyTeam: [], sync: status(),
         };
       }
-      const { syncedAt } = store.syncState(repository);
-      if (syncedAt === null || Date.now() - syncedAt > STALE_AFTER_MS) startSync();
+      syncIfStale();
       // The finder in the header reads every pull request, whichever kind is listed.
       const prs = store.readActivity(repository, 0);
       const now = Date.now();
@@ -492,10 +555,11 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
      */
     "dashboard.repository_project": async () => {
       if (!configured) return { projectId: null };
+      const repo = repository;
       try {
-        return { projectId: matchProjectForRepo(repository, await toProjectCandidates(await bb.sdk.projects.list())) };
+        return { projectId: matchProjectForRepo(repo, await toProjectCandidates(await bb.sdk.projects.list())) };
       } catch (error) {
-        bb.log.warn(`could not match a project to ${repository}: ${messageOf(error)}`);
+        bb.log.warn(`could not match a project to ${repo}: ${messageOf(error)}`);
         return { projectId: null };
       }
     },
@@ -505,10 +569,38 @@ export async function registerDashboard(bb: BbPluginApi, shared: DashboardShared
       startSync();
       return status();
     },
+    "dashboard.repositories": () => repositories(),
+    "dashboard.select_repository": async ({ repository: picked }) => {
+      if (picked.toLowerCase() !== repository.toLowerCase() || !configured) {
+        // Only the repository on screen syncs, so one switched away from stops.
+        if (running !== null && running.repository.toLowerCase() !== picked.toLowerCase()) running.abort.abort();
+        // A repository already mirrored keeps its spelling, so its rows are found.
+        const known = store.mirroredRepositories().find((m) => m.repository.toLowerCase() === picked.toLowerCase());
+        repository = known?.repository ?? picked;
+        configured = true;
+        lastError = null;
+        store.selectRepository(repository);
+        bb.log.info(`switched the Dashboard to ${repository}`);
+        bb.realtime.publish(DASHBOARD_CHANNEL, null);
+      }
+      syncIfStale();
+      return repositories();
+    },
+    "dashboard.remove_repository": ({ repository: removed }) => {
+      // The one on screen stays; switch away first.
+      if (removed.toLowerCase() === repository.toLowerCase()) return repositories();
+      const known = store.mirroredRepositories().find((m) => m.repository.toLowerCase() === removed.toLowerCase());
+      if (known !== undefined) {
+        const forgotten = store.forgetRepository(known.repository);
+        bb.log.info(`removed ${known.repository}: ${forgotten.pullRequests} pull requests and ${forgotten.issues} issues`);
+        bb.realtime.publish(DASHBOARD_CHANNEL, null);
+      }
+      return repositories();
+    },
   });
 
   // The Milestones page syncs this repository's milestones for the charts.
-  return { cli, repository: configured ? repository : null };
+  return { cli, repository: () => (configured ? repository : null) };
 }
 
 /** The Milestones page's stored milestone, in the shape the Dashboard's charts read. */

@@ -20,6 +20,7 @@ export function PageHeader({
   subtitle = null,
   actions = null,
   loading = false,
+  switcher = null,
 }: {
   /** Null before the repository is set, or while the page loads. */
   repository: string | null;
@@ -45,6 +46,8 @@ export function PageHeader({
    * and the finder's places, so nothing shifts when they arrive.
    */
   loading?: boolean;
+  /** The repository switcher, in the repository's place on the dashboard itself. */
+  switcher?: ReactNode;
 }) {
   const home = (
     <>
@@ -60,7 +63,9 @@ export function PageHeader({
   return (
     <header>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-2">
-        {onHome === undefined ? (
+        {switcher !== null ? (
+          switcher
+        ) : onHome === undefined ? (
           <h1 className="-ml-1 flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-sm font-medium text-foreground">{home}</h1>
         ) : (
           <button

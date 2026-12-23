@@ -8,8 +8,8 @@ import { activityReport, type ActivityReport } from "../review/activity-report.j
 import type { TeamMembers } from "../review/teams.js";
 
 export interface CliDeps {
-  /** The configured repository, or null when the setting is empty or not owner/name. */
-  repository: string | null;
+  /** The repository the Dashboard shows, or null before one is set or picked. */
+  repository: () => string | null;
   pullRequests: () => PullRequestWithActivity[];
   issues: () => IssueWithActivity[];
   teams: () => TeamMembers;
@@ -81,16 +81,17 @@ export function dashboardCli(deps: CliDeps): Record<string, PluginCliCommand> {
           json: { type: "boolean", description: "Print the whole report as JSON instead of a summary" },
         },
         run: ({ positionals, options }) => {
-          if (deps.repository === null) {
+          const repository = deps.repository();
+          if (repository === null) {
             throw new PluginCliError("No repository is set.", {
               code: "not_configured",
-              hint: "Run `bb plugin config gh-context set dashboardRepository owner/name`, then reload the plugin.",
+              hint: "Pick a repository from the Dashboard page's title, or run `bb plugin config gh-context set dashboardRepository owner/name` and reload the plugin.",
             });
           }
           const period = periodOf(options.from, options.to);
           const sync = deps.sync();
           const report = activityReport({
-            repository: deps.repository,
+            repository,
             login: positionals.login.replace(/^@/, ""),
             period,
             pullRequests: deps.pullRequests(),

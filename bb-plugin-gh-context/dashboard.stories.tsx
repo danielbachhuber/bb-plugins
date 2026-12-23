@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { DashboardView } from "./dashboard/components/dashboard-view";
+import { RepositorySwitcher } from "./dashboard/components/repository-switcher";
 import { MilestoneView } from "./dashboard/components/milestone-view";
 import { milestoneDetailFor, milestonesFor } from "./dashboard/milestone-fixtures";
 import { PersonView } from "./dashboard/components/person-view";
@@ -468,10 +469,12 @@ function Page({
   initial = { kind: "preset", id: "6w" },
   sync,
   initialHovered,
+  switcherOpen = false,
 }: {
   initial?: Selection;
   sync?: SyncStatus;
   initialHovered?: number;
+  switcherOpen?: boolean;
 }) {
   const [selection, setSelection] = useState<Selection>(initial);
   return (
@@ -487,6 +490,7 @@ function Page({
       onLoadOlderReleases={olderReleasesFor}
       now={NOW}
       initialHovered={initialHovered}
+      switcher={<Switcher selected="acme/widgets" defaultOpen={switcherOpen} />}
     />
   );
 }
@@ -504,8 +508,33 @@ function WithThreads({ children }: { children: ReactNode }) {
   );
 }
 
+/** The repositories added to the title's list, each with when it last synced. */
+const ADDED = [
+  { repository: "acme/gadgets", syncedAt: NOW - 3 * 86_400_000 },
+  { repository: "acme/sprockets", syncedAt: null },
+  { repository: "acme/widgets", syncedAt: NOW - 12 * 60_000 },
+];
+
+function Switcher({ selected, added = ADDED, defaultOpen = false }: { selected: string | null; added?: typeof ADDED; defaultOpen?: boolean }) {
+  const [repositories, setRepositories] = useState({ selected, repositories: added });
+  return (
+    <RepositorySwitcher
+      repositories={repositories}
+      onSelect={async (repository) => setRepositories((current) => ({ ...current, selected: repository }))}
+      onRemove={async (repository) =>
+        setRepositories((current) => ({ ...current, repositories: current.repositories.filter((r) => r.repository !== repository) }))
+      }
+      now={NOW}
+      defaultOpen={defaultOpen}
+    />
+  );
+}
+
 /** Six weeks, the default: a chart per person in each section, busiest first, and the quiet tail folded into rows of counts. */
 export const SixWeeks = () => <Page />;
+
+/** The title opens the repositories added to the Dashboard. Picking one shows it; only the one shown syncs. */
+export const SwitchRepository = () => <Page switcherOpen />;
 
 /** Hovering a week shows that week's counts for the person hovered. */
 export const SixWeeksHovered = () => <Page initialHovered={3} />;
@@ -542,9 +571,10 @@ export const Loading = () => (
   />
 );
 
-/** Before a repository is set. */
+/** Before a repository is added: the title opens an empty list with a field to add one. */
 export const NoRepository = () => (
   <DashboardView
+    switcher={<Switcher selected={null} added={[]} defaultOpen />}
     selection={{ kind: "preset", id: "6w" }}
     onSelect={() => undefined}
     data={{ repository: null, buckets: [], stages: [], flow: scaledFlow(0), releases: { published: 0, patches: 0, minors: [], older: 0 }, velocity: { merge: NO_FLOWS, review: NO_FLOWS }, closedIssues: { types: [], notPlanned: [], duplicate: [] }, milestones: [], authors: [], people: [], teams: [], organization: null, everyone: [], everyTeam: [], sync: { ...SYNCED, syncedAt: null, pullRequests: 0, issues: 0 } }}

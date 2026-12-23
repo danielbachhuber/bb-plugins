@@ -2,6 +2,8 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
+import { REPOSITORY_PATTERN } from "./repository-pattern.js";
+
 /** Published while a sync stores pages and when it finishes; the open dashboard re-reads. */
 export const DASHBOARD_CHANNEL = "dashboard-changed";
 
@@ -312,6 +314,18 @@ export const closedIssuesSchema = z.object({
   duplicate: z.array(z.number()),
 });
 
+/** One repository the title's switcher offers. */
+export const repositoryChoiceSchema = z.object({
+  repository: z.string(),
+  /** When its mirror last finished a sync, or null when it has none yet. */
+  syncedAt: z.number().nullable(),
+});
+
+export const repositoriesSchema = z.object({
+  selected: z.string().nullable(),
+  repositories: z.array(repositoryChoiceSchema),
+});
+
 export const syncStatusSchema = z.object({
   /** When the last sync finished, epoch ms; null before the first one has. */
   syncedAt: z.number().nullable(),
@@ -612,7 +626,25 @@ export const rpcContract = defineRpcContract({
     input: z.null(),
     output: syncStatusSchema,
   },
+  /** The repositories added to the title's switcher, and the one shown. Reads nothing from GitHub. */
+  "dashboard.repositories": {
+    input: z.null(),
+    output: repositoriesSchema,
+  },
+  /** Shows another repository. Its mirror syncs when it is over 30 minutes old; no other does. */
+  "dashboard.select_repository": {
+    input: z.object({ repository: z.string().regex(REPOSITORY_PATTERN).max(200) }),
+    output: repositoriesSchema,
+  },
+  /** Takes a repository off the switcher and deletes its mirror. Not the one on screen. */
+  "dashboard.remove_repository": {
+    input: z.object({ repository: z.string().regex(REPOSITORY_PATTERN).max(200) }),
+    output: repositoriesSchema,
+  },
 });
+
+export type RepositoryChoice = z.infer<typeof repositoryChoiceSchema>;
+export type Repositories = z.infer<typeof repositoriesSchema>;
 
 export type SyncStatus = z.infer<typeof syncStatusSchema>;
 export type PeopleActivityResult = z.infer<(typeof rpcContract)["dashboard.people_activity"]["output"]>;

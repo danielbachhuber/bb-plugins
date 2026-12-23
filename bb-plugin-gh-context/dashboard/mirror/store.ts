@@ -182,6 +182,47 @@ export function createStore(db: Database, now: () => number = Date.now) {
     return { pullRequests: prs.length, issues: issueRows.length };
   });
 
+  const selectSelection = db.prepare(`SELECT repository FROM dashboard_selection WHERE id = 1`);
+  const upsertSelection = db.prepare(
+    `INSERT INTO dashboard_selection (id, repository) VALUES (1, ?)
+     ON CONFLICT (id) DO UPDATE SET repository = excluded.repository`,
+  );
+  const selectMirrored = db.prepare(`SELECT repository, synced_at FROM dashboard_sync_state ORDER BY repository`);
+  // Forgetting a repository: every entry on the Dashboard's list, with its
+  // reviews and events, then its releases, teams, and sync state. The shared
+  // records go once no page lists them, as for any other row.
+  const listedPrIds = db.prepare(
+    `SELECT l.repo AS repo, l.number AS number, json_extract(p.core, '$.id') AS id
+     FROM pull_request_lists l LEFT JOIN pull_requests p ON p.repo = lower(l.repo) AND p.number = l.number
+     WHERE l.list = 'dashboard' AND lower(l.repo) = lower(?)`,
+  );
+  const listedIssueIds = db.prepare(
+    `SELECT l.repo AS repo, l.number AS number, json_extract(i.core, '$.id') AS id
+     FROM issue_lists l LEFT JOIN issues i ON i.repo = lower(l.repo) AND i.number = l.number
+     WHERE l.list = 'dashboard' AND lower(l.repo) = lower(?)`,
+  );
+  const deleteReleases = db.prepare(`DELETE FROM dashboard_releases WHERE repository = ?`);
+  const deleteState = db.prepare(`DELETE FROM dashboard_sync_state WHERE repository = ?`);
+  const forget = db.transaction((repository: string) => {
+    const prs = listedPrIds.all(repository) as Array<{ repo: string; number: number; id: string | null }>;
+    for (const pr of prs) {
+      unlistPr.run(pr.repo, pr.number);
+      if (pr.id) {
+        deleteReviews.run(pr.id);
+        deletePrItems.run(pr.id);
+      }
+    }
+    const issueRows = listedIssueIds.all(repository) as Array<{ repo: string; number: number; id: string | null }>;
+    for (const issue of issueRows) {
+      unlistIssue.run(issue.repo, issue.number);
+      if (issue.id) deleteIssueItems.run(issue.id);
+    }
+    deleteReleases.run(repository);
+    deleteTeams.run(repository);
+    deleteState.run(repository);
+    return { pullRequests: prs.length, issues: issueRows.length };
+  });
+
   const writeIssueItems = (issueId: string, items: readonly IssueTimelineItem[]) => {
     for (const item of items) upsertIssueItem.run(item.id, issueId, JSON.stringify(item));
   };
@@ -359,6 +400,28 @@ export function createStore(db: Database, now: () => number = Date.now) {
       return new Map(rows.map((row) => [row.slug, JSON.parse(row.members) as string[]]));
     },
 
+
+    /** The repository chosen from the Dashboard's title, or null before one is. */
+    selectedRepository(): string | null {
+      return (selectSelection.get() as { repository: string } | undefined)?.repository ?? null;
+    },
+
+    selectRepository(repository: string): void {
+      upsertSelection.run(repository);
+    },
+
+    /** Every repository a sync has started on, with when its last sync finished. */
+    mirroredRepositories(): Array<{ repository: string; syncedAt: number | null }> {
+      return (selectMirrored.all() as Array<{ repository: string; synced_at: number | null }>).map((row) => ({
+        repository: row.repository,
+        syncedAt: row.synced_at,
+      }));
+    },
+
+    /** Deletes everything mirrored from the repository, so its next sync starts over. */
+    forgetRepository(repository: string): { pullRequests: number; issues: number } {
+      return forget(repository);
+    },
 
     saveSyncState(repository: string, state: SyncState): void {
       upsertState.run(
