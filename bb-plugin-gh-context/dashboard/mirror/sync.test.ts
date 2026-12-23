@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ISSUES_QUERY,
+  OPEN_ISSUE_LABELS_QUERY,
   MORE_REVIEWS_QUERY,
   PULL_REQUESTS_QUERY,
   RELEASES_QUERY,
@@ -55,6 +56,7 @@ function issue(number: number, updatedAt: string, extra: Partial<IssueNode> = {}
     updatedAt,
     closedAt: null,
     assignees: { nodes: [] },
+    labels: { nodes: [] },
     author: { __typename: "User", login: "mona" },
     timelineItems: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
     ...extra,
@@ -98,6 +100,18 @@ function fakeGithub(
           issues: {
             pageInfo: { hasNextPage: next < issues.length, endCursor: String(next) },
             nodes,
+          },
+        },
+      };
+    }
+    if (text === OPEN_ISSUE_LABELS_QUERY) {
+      return {
+        repository: {
+          issues: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: issues
+              .filter((node) => node.state === "OPEN")
+              .map((node) => ({ number: node.number, labels: node.labels ?? { nodes: [{ name: "from-fill" }] } })),
           },
         },
       };
@@ -323,5 +337,28 @@ describe("runSync, issues", () => {
     expect(again.calls.filter((call) => call.query === RELEASES_QUERY)).toHaveLength(1);
     expect(second.releases).toBe(100);
     expect(store.readReleases("acme/widgets")[0].tagName).toBe("v1.150.0");
+  });
+});
+
+describe("runSync, labels", () => {
+  it("stores each issue's labels with the row", async () => {
+    const store = openStore();
+    const github = fakeGithub([], 50, [issue(1, "2026-09-01T10:00:00Z", { labels: { nodes: [{ name: "bug" }] } })]);
+    await runSync({ store, query: github.query, repository: "acme/widgets", now: () => NOW });
+    expect(store.readIssues("acme/widgets", 0)[0].labels).toEqual(["bug"]);
+    expect(github.calls.filter((call) => call.query === OPEN_ISSUE_LABELS_QUERY)).toHaveLength(0);
+  });
+
+  it("fills labels once for open issues mirrored before the sync asked for them", async () => {
+    const store = openStore();
+    const old = issue(1, "2026-09-01T10:00:00Z", { labels: undefined });
+    const github = fakeGithub([], 50, [old]);
+    await runSync({ store, query: github.query, repository: "acme/widgets", now: () => NOW });
+    expect(store.readIssues("acme/widgets", 0)[0].labels).toEqual(["from-fill"]);
+    expect(github.calls.filter((call) => call.query === OPEN_ISSUE_LABELS_QUERY)).toHaveLength(1);
+
+    const again = fakeGithub([], 50, [old]);
+    await runSync({ store, query: again.query, repository: "acme/widgets", now: () => NOW });
+    expect(again.calls.filter((call) => call.query === OPEN_ISSUE_LABELS_QUERY)).toHaveLength(0);
   });
 });

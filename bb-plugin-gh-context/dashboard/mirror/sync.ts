@@ -10,6 +10,7 @@ import {
   MORE_ISSUE_TIMELINE_QUERY,
   MORE_REVIEWS_QUERY,
   MORE_TIMELINE_QUERY,
+  OPEN_ISSUE_LABELS_QUERY,
   PULL_REQUESTS_QUERY,
   RELEASES_QUERY,
   TEAMS_QUERY,
@@ -194,6 +195,28 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     result.teams = teams.size;
   }
 
+  /**
+   * Rows mirrored before the sync asked for labels have none until they
+   * change. The open ones are what the lists show, so when any stored open
+   * issue has no labels yet, one pass reads every open issue's labels, 100 a
+   * call. After it, each row's labels arrive with the row, so this runs once.
+   */
+  async function fillOpenIssueLabels() {
+    if (store.openIssuesWithoutLabels(repository) === 0) return;
+    const labels = new Map<number, string[]>();
+    for (let after: string | null = null; ; ) {
+      const data = (await call(OPEN_ISSUE_LABELS_QUERY, { owner, name, after })) as {
+        repository: { issues: Connection<{ number: number; labels: { nodes: Array<{ name: string }> } }> } | null;
+      };
+      if (data.repository === null) return;
+      const { nodes, pageInfo } = data.repository.issues;
+      for (const node of nodes) labels.set(node.number, node.labels.nodes.map((label) => label.name));
+      if (!pageInfo.hasNextPage) break;
+      after = pageInfo.endCursor;
+    }
+    store.fillIssueLabels(repository, labels);
+  }
+
   const newest = <T extends { updatedAt: string }>(nodes: readonly T[], floor: string | null) =>
     nodes.reduce<string | null>((max, node) => (max === null || node.updatedAt > max ? node.updatedAt : max), floor);
 
@@ -237,6 +260,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
   await run<PullRequestNode>({ state, page, keep });
   await run<IssueNode>({ state: state.issues, page: issuePage, keep: keepIssues });
+  await fillOpenIssueLabels();
   await syncReleases();
   await syncTeams();
 

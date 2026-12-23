@@ -2,6 +2,7 @@
 // became theirs: opened, planned, assigned. Pure: reads stored GitHub objects,
 // makes no calls.
 import type { IssueWithActivity } from "../mirror/github.js";
+import { tagsOf } from "./tags.js";
 
 import { isWho, type Who } from "./who.js";
 
@@ -63,6 +64,7 @@ export function assignedIssues(issues: readonly IssueWithActivity[], who: Who): 
         holders,
         assignedAt,
         updatedAt: issue.updatedAt,
+        ...tagsOf(issue),
       };
     })
     .sort((a, b) => Date.parse(a.assignedAt) - Date.parse(b.assignedAt) || a.number - b.number);

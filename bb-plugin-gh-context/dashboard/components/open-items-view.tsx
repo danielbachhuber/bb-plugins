@@ -130,6 +130,8 @@ export function OpenItemsView({
                     number={row.number}
                     title={row.title}
                     url={row.url}
+                    labels={row.labels}
+                    issueType={row.issueType}
                     assignees={row.assignees}
                     threadId={row.threadId}
                     onThread={() =>

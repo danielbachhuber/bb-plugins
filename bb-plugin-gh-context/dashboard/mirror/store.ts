@@ -58,8 +58,12 @@ function withoutConnections(node: PullRequestNode): PullRequest {
 }
 
 function issueWithoutConnections(node: IssueNode): Issue {
-  const { timelineItems: _timelineItems, assignees, ...issue } = node;
-  return { ...issue, assignees: assignees?.nodes ?? [] };
+  const { timelineItems: _timelineItems, assignees, labels, ...issue } = node;
+  return {
+    ...issue,
+    assignees: assignees?.nodes ?? [],
+    ...(labels ? { labels: labels.nodes.map((label) => label.name) } : {}),
+  };
 }
 
 /** Below this much free space, a VACUUM rewrites the file for too little. */
@@ -221,6 +225,21 @@ export function createStore(db: Database, now: () => number = Date.now) {
     deleteTeams.run(repository);
     deleteState.run(repository);
     return { pullRequests: prs.length, issues: issueRows.length };
+  });
+
+  const countUnlabelled = db.prepare(
+    `SELECT COUNT(*) AS n FROM issue_lists l JOIN issues i ON i.repo = lower(l.repo) AND i.number = l.number
+     WHERE l.list = 'dashboard' AND lower(l.repo) = lower(?)
+       AND json_extract(i.core, '$.state') = 'OPEN' AND json_type(i.core, '$.labels') IS NULL`,
+  );
+  // Only a row without labels: one that has them read them with the row, and
+  // is at least as new as this pass.
+  const setLabels = db.prepare(
+    `UPDATE issues SET core = json_set(core, '$.labels', json(?))
+     WHERE repo = lower(?) AND number = ? AND json_type(core, '$.labels') IS NULL`,
+  );
+  const fillLabels = db.transaction((repository: string, labels: ReadonlyMap<number, readonly string[]>) => {
+    for (const [number, names] of labels) setLabels.run(JSON.stringify(names), repository, number);
   });
 
   const writeIssueItems = (issueId: string, items: readonly IssueTimelineItem[]) => {
@@ -400,6 +419,16 @@ export function createStore(db: Database, now: () => number = Date.now) {
       return new Map(rows.map((row) => [row.slug, JSON.parse(row.members) as string[]]));
     },
 
+
+    /** Stored open issues with no labels field yet, from before the sync asked for them. */
+    openIssuesWithoutLabels(repository: string): number {
+      return (countUnlabelled.get(repository) as { n: number }).n;
+    },
+
+    /** Sets labels on the stored issues that have none yet, by number. */
+    fillIssueLabels(repository: string, labels: ReadonlyMap<number, readonly string[]>): void {
+      fillLabels(repository, labels);
+    },
 
     /** The repository chosen from the Dashboard's title, or null before one is. */
     selectedRepository(): string | null {

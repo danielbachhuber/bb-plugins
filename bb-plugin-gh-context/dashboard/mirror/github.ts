@@ -193,6 +193,12 @@ export interface Issue {
   /** The organization's issue type, such as Bug or Task; null when none is set. */
   issueType?: { name: string } | null;
   /**
+   * Its first ten label names. Optional, like `stateReason`: a row mirrored
+   * before the sync asked for them lacks them until it changes, or, while it
+   * is open, until the one-time label fill reads it.
+   */
+  labels?: string[];
+  /**
    * The milestone it is in now; null when it is in none. Optional, like
    * `stateReason`, for rows mirrored before the sync asked for it.
    */
@@ -220,9 +226,10 @@ export type IssueTimelineItem =
       assignee: Actor | null;
     };
 
-export interface IssueNode extends Omit<Issue, "assignees"> {
+export interface IssueNode extends Omit<Issue, "assignees" | "labels"> {
   /** Optional, so a fixture or an older page without the field still parses. */
   assignees?: { nodes: Actor[] };
+  labels?: { nodes: Array<{ name: string }> };
   timelineItems: Connection<IssueTimelineItem>;
 }
 
@@ -245,8 +252,8 @@ const ISSUE_TIMELINE_FIELDS = `
 
 /**
  * One page of issues, most recently updated first, each with the events the
- * stages read. A page of 50 costs one point of GitHub's GraphQL rate limit.
- * Labels are left out: asking for them doubles that.
+ * stages read, and their labels for the lists. A page of 50 costs two points
+ * of GitHub's GraphQL rate limit, one of them for the labels.
  */
 export const ISSUES_QUERY = `
 query($owner: String!, $name: String!, $first: Int!, $after: String) {
@@ -256,6 +263,7 @@ query($owner: String!, $name: String!, $first: Int!, $after: String) {
       nodes {
         id number title url state stateReason createdAt updatedAt closedAt
         issueType { name }
+        labels(first: 10) { nodes { name } }
         milestone { number }
         author { __typename login }
         assignees(first: 5) { nodes { login } }
@@ -264,6 +272,20 @@ query($owner: String!, $name: String!, $first: Int!, $after: String) {
           nodes { ${ISSUE_TIMELINE_FIELDS} }
         }
       }
+    }
+  }
+}`;
+
+/**
+ * Every open issue's labels, 100 a call, for the one-time fill of rows
+ * mirrored before the sync asked for labels.
+ */
+export const OPEN_ISSUE_LABELS_QUERY = `
+query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $after, states: OPEN) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number labels(first: 10) { nodes { name } } }
     }
   }
 }`;

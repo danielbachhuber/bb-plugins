@@ -87,7 +87,8 @@ narrows them by title, number, assignee, type, or label. The
 **Dashboard** charts how people contribute to one repository over a period
 you pick, from a local mirror of its pull requests, reviews, issues, and
 releases, with a page for each person and team, and a list of every open
-issue and pull request. Its title switches between the repositories you have
+issue and pull request. Each issue row shows its type and labels after its
+title, as on the Milestones page. Its title switches between the repositories you have
 added to it. Only the repository shown syncs, so adding one is what imports
 its history.
 
@@ -140,7 +141,9 @@ switches to it and is over 30 minutes old. A repository you switched away
 from makes no calls, and a sync running when you switch stops and resumes
 from where it stopped on your next visit. A repository added to the
 Dashboard's list costs about one call per 50 pull requests or issues the
-first time, then a few calls per sync.
+first time, then a few calls per sync. Each issue's labels come in the same
+calls. Issues mirrored before the Dashboard read labels get theirs from one
+extra pass over the open issues, 100 per call, which runs once.
 
 Notes, holds, and seen comment counts stay until you clear them, and a
 thread's links go when it is archived. A pull request or issue on no page's list

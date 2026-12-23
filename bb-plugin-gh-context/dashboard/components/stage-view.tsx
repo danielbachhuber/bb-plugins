@@ -366,6 +366,8 @@ export function StageView({
                     number={span.number}
                     title={span.title}
                     url={span.url}
+                    labels={span.labels}
+                    issueType={span.issueType}
                     assignees={span.assignees}
                     threadId={span.threadId}
                     onThread={() =>

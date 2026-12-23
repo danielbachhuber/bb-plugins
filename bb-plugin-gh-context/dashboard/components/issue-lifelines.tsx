@@ -317,6 +317,8 @@ export function AssignedIssues({
                   number={issue.number}
                   title={issue.title}
                   url={issue.url}
+                  labels={issue.labels}
+                  issueType={issue.issueType}
                   assignees={showHolders ? issue.holders ?? [] : undefined}
                   threadId={issue.threadId}
                   onThread={() =>

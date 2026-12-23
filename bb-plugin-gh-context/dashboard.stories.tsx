@@ -1138,6 +1138,13 @@ function openRows(kind: "issue" | "pull", total: number) {
     // Every fourth one has gone quiet; the rest moved in the past week.
     updatedAt: new Date(NOW - (index % 4 === 1 ? 40 + index : index % 7) * 86_400_000).toISOString(),
     size: kind === "pull" ? [120, 2400, 36, 610, 9, 1880][index % 6] : null,
+    // An issue's type and labels; a pull request row has neither.
+    ...(kind === "issue"
+      ? {
+          issueType: [null, "Bug", "Task", null, "Feature", null][index % 6],
+          labels: [["frontend"], [], ["good first issue", "docs"], [], ["performance"], []][index % 6],
+        }
+      : {}),
   }));
 }
 

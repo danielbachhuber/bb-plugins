@@ -5,6 +5,7 @@
 // inside the period contributes a duration; one still inside the stage is
 // waiting, and contributes its age instead. Durations are business days, so a
 // weekend does not read as two days of delay.
+import { tagsOf } from "./tags.js";
 import { isBot, type IssueWithActivity, type PullRequestWithActivity, type TimelineItem } from "../mirror/github.js";
 
 import { businessDaysBetween } from "./business-time.js";
@@ -175,6 +176,7 @@ function identifyIssue(issue: IssueWithActivity) {
     url: issue.url,
     author: issue.author?.login ?? null,
     assignees: logins(issue.assignees),
+    ...tagsOf(issue),
   };
 }
 

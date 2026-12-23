@@ -2,6 +2,7 @@
 // requests headings open, narrowed and ordered by the list's toolbar. Pure:
 // reads stored GitHub objects, makes no calls.
 import type { Actor } from "../mirror/github.js";
+import { tagsOf } from "./tags.js";
 
 export interface OpenItem {
   number: number;
@@ -16,6 +17,9 @@ export interface OpenItem {
   updatedAt: string;
   /** Lines added and removed, for a pull request; null for an issue. */
   size: number | null;
+  /** An issue's labels and type; a pull request has neither. */
+  labels?: string[];
+  issueType?: string | null;
 }
 
 interface Stored {
@@ -28,6 +32,8 @@ interface Stored {
   updatedAt?: string;
   additions?: number;
   deletions?: number;
+  labels?: string[];
+  issueType?: { name: string } | null;
   author: Actor | null;
   assignees: Actor[];
 }
@@ -47,6 +53,8 @@ export function openItems(items: readonly Stored[]): OpenItem[] {
       createdAt: item.createdAt,
       updatedAt: item.updatedAt ?? item.createdAt,
       size: item.additions === undefined ? null : item.additions + (item.deletions ?? 0),
+      // Only an issue carries a type; a pull request row draws no tags.
+      ...(item.issueType !== undefined || item.labels !== undefined ? tagsOf(item) : {}),
     }));
 }
 

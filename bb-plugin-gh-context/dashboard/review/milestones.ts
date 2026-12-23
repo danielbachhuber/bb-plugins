@@ -7,6 +7,7 @@
 // issues, which reach back to the mirror's horizon.
 import type { Bucket } from "../period.js";
 import type { IssueWithActivity, Milestone, PullRequestWithActivity } from "../mirror/github.js";
+import { tagsOf } from "./tags.js";
 
 import { countedReviews } from "./reviews.js";
 
@@ -175,6 +176,7 @@ export function milestoneDetail(
       assignees: issue.assignees.map((who) => who.login),
       standing: standingOf(issue, openPullRequests),
       addedAt: joined.get(issue.number)!,
+      ...tagsOf(issue),
     }))
     .sort((a, b) => STANDINGS.indexOf(b.standing) - STANDINGS.indexOf(a.standing) || b.addedAt - a.addedAt);
   const closed = mine
@@ -186,6 +188,7 @@ export function milestoneDetail(
       assignees: issue.assignees.map((who) => who.login),
       closedAt: Date.parse(issue.closedAt!),
       notDone: issue.stateReason === "NOT_PLANNED" || issue.stateReason === "DUPLICATE",
+      ...tagsOf(issue),
     }))
     .sort((a, b) => b.closedAt - a.closedAt);
 

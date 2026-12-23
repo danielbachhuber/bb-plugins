@@ -169,6 +169,8 @@ export function MilestoneView({
                               number={issue.number}
                               title={issue.title}
                               url={issue.url}
+                              labels={issue.labels}
+                              issueType={issue.issueType}
                               assignees={issue.assignees}
                               threadId={issue.threadId}
                               onThread={() =>
@@ -209,6 +211,8 @@ export function MilestoneView({
                         number={issue.number}
                         title={issue.title}
                         url={issue.url}
+                        labels={issue.labels}
+                        issueType={issue.issueType}
                         assignees={issue.assignees}
                         threadId={issue.threadId}
                         onThread={() =>

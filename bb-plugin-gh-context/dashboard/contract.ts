@@ -115,6 +115,15 @@ export const authoredPullRequestSchema = z.object({
   waitingDays: z.number().nullable(),
 });
 
+/**
+ * What an issue row draws after its title: its type, then its labels.
+ * Optional, since pull request rows share the same schemas and have neither.
+ */
+export const issueTagsSchema = {
+  labels: z.array(z.string()).optional(),
+  issueType: z.string().nullable().optional(),
+};
+
 /** An open issue assigned to the person, with when it reached each step before it became theirs. */
 export const assignedIssueSchema = z.object({
   number: z.number(),
@@ -129,6 +138,7 @@ export const assignedIssueSchema = z.object({
   holders: z.array(z.string()).optional(),
   assignedAt: z.string(),
   updatedAt: z.string(),
+  ...issueTagsSchema,
 });
 
 export const openItemSchema = z.object({
@@ -142,6 +152,7 @@ export const openItemSchema = z.object({
   updatedAt: z.string(),
   /** Lines added and removed, for a pull request; null for an issue. */
   size: z.number().nullable(),
+  ...issueTagsSchema,
 });
 
 /** How the open lists' toolbar narrows and orders them. See review/open-items.ts. */
@@ -236,6 +247,7 @@ export const stageSpanSchema = z.object({
   /** Code review only: the teams and people still asked now, who have not reviewed since. */
   teams: z.array(z.string()).optional(),
   named: z.array(z.string()).optional(),
+  ...issueTagsSchema,
 });
 
 /** Where everything opened in the period has got to, by path. See review/flow.ts. */
@@ -375,6 +387,7 @@ export const milestoneIssueSchema = z.object({
   /** When it joined the milestone, epoch ms. */
   addedAt: z.number(),
   ...rowOwnershipSchema,
+  ...issueTagsSchema,
 });
 
 export const closedMilestoneIssueSchema = z.object({
@@ -385,6 +398,7 @@ export const closedMilestoneIssueSchema = z.object({
   /** Closed as not planned or a duplicate, rather than done. */
   notDone: z.boolean(),
   ...rowOwnershipSchema,
+  ...issueTagsSchema,
 });
 
 export const rpcContract = defineRpcContract({
