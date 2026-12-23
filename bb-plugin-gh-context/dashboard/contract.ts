@@ -164,6 +164,10 @@ export const openQuerySchema = z.object({
   assignee: z.string().max(100).nullable().default(null),
   state: z.enum(["draft", "ready"]).nullable().default(null),
   quiet: z.boolean().default(false),
+  /** Issues only: a label they carry, or null for any. */
+  label: z.string().max(100).nullable().default(null),
+  /** Issues only: their issue type, or null for any. */
+  type: z.string().max(100).nullable().default(null),
 });
 
 const loginCountsSchema = z.array(z.object({ login: z.string(), count: z.number() }));
@@ -200,6 +204,8 @@ export const openFacetsSchema = z.object({
   drafts: z.number(),
   ready: z.number(),
   quiet: z.number(),
+  labels: z.array(z.object({ name: z.string(), count: z.number() })),
+  types: z.array(z.object({ name: z.string(), count: z.number() })),
 });
 
 export const stageKeySchema = z.enum(["triage", "ownership", "implement", "prepare", "review", "decision"]);

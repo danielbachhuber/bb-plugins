@@ -132,6 +132,8 @@ export function OpenItemsView({
                     url={row.url}
                     labels={row.labels}
                     issueType={row.issueType}
+                    onLabel={(label) => onQuery({ ...query, label })}
+                    onIssueType={(type) => onQuery({ ...query, type })}
                     assignees={row.assignees}
                     threadId={row.threadId}
                     onThread={() =>

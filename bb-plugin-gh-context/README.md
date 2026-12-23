@@ -88,7 +88,8 @@ narrows them by title, number, assignee, type, or label. The
 you pick, from a local mirror of its pull requests, reviews, issues, and
 releases, with a page for each person and team, and a list of every open
 issue and pull request. Each issue row shows its type and labels after its
-title, as on the Milestones page. Its title switches between the repositories you have
+title, as on the Milestones page. The open issues list filters by type and
+by label from its toolbar, or from a click on a row's chip. Its title switches between the repositories you have
 added to it. Only the repository shown syncs, so adding one is what imports
 its history.
 

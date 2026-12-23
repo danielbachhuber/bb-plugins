@@ -81,3 +81,37 @@ describe("openFacets", () => {
     expect(facets.quiet).toBe(1);
   });
 });
+
+describe("label and type filters", () => {
+  const NOW = Date.parse("2026-10-07T12:00:00Z");
+  const rows = openItems([
+    item(1, "2026-09-01T09:00:00Z", { issueType: { name: "Bug" }, labels: ["frontend", "docs"] }),
+    item(2, "2026-09-02T09:00:00Z", { issueType: { name: "Task" }, labels: ["frontend"] }),
+    item(3, "2026-09-03T09:00:00Z", { issueType: null, labels: [] }),
+  ]);
+
+  it("carries each issue's type and labels onto its row", () => {
+    expect(rows[0]).toMatchObject({ issueType: "Bug", labels: ["frontend", "docs"] });
+    expect(rows[2]).toMatchObject({ issueType: null, labels: [] });
+  });
+
+  it("keeps only the rows with the label, or of the type", () => {
+    expect(queryOpen(rows, { ...DEFAULT_QUERY, label: "frontend" }, NOW).map((row) => row.number)).toEqual([1, 2]);
+    expect(queryOpen(rows, { ...DEFAULT_QUERY, type: "Bug" }, NOW).map((row) => row.number)).toEqual([1]);
+    expect(queryOpen(rows, { ...DEFAULT_QUERY, label: "frontend", type: "Task" }, NOW).map((row) => row.number)).toEqual([2]);
+  });
+
+  it("counts each label under the type filter, and each type under the label filter", () => {
+    const facets = openFacets(rows, { ...DEFAULT_QUERY, type: "Bug", label: "docs" }, NOW);
+    expect(facets.labels).toEqual([
+      { name: "docs", count: 1 },
+      { name: "frontend", count: 1 },
+    ]);
+    expect(facets.types).toEqual([{ name: "Bug", count: 1 }]);
+  });
+
+  it("gives a pull request row neither", () => {
+    expect(openItems([item(9, "2026-10-01T09:00:00Z")])[0]).not.toHaveProperty("labels");
+    expect(openFacets(openItems([item(9, "2026-10-01T09:00:00Z")]), DEFAULT_QUERY, NOW).labels).toEqual([]);
+  });
+});

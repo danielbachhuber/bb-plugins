@@ -35,7 +35,8 @@ function startingDirection(sort: Sort): OpenQuery["direction"] {
 
 /** What the filters keep, as a phrase: "Drafts nobody is assigned to". */
 export function describeFilters(kind: Kind, query: OpenQuery, quietDays = 30): string {
-  const filtered = query.author !== null || query.assignee !== null || query.state !== null || query.quiet;
+  const filtered =
+    query.author !== null || query.assignee !== null || query.state !== null || query.quiet || query.label !== null || query.type !== null;
   const noun =
     query.state === "draft"
       ? "Drafts"
@@ -47,7 +48,11 @@ export function describeFilters(kind: Kind, query: OpenQuery, quietDays = 30): s
   const by = query.author === null ? "" : ` by ${query.author}`;
   const assigned = query.assignee === null ? "" : query.assignee === "" ? " nobody is assigned to" : ` assigned to ${query.assignee}`;
   const quiet = query.quiet ? `, quiet for ${quietDays}+ days` : "";
-  return `${noun}${by}${assigned}${quiet}`;
+  const typed = query.type === null ? "" : `${query.type} `;
+  const labelled = query.label === null ? "" : ` labelled ${query.label}`;
+  // "Bug issues labelled frontend": the type reads as an adjective on the noun.
+  const lead = typed === "" ? noun : `${typed}${noun.charAt(0).toLowerCase()}${noun.slice(1)}`;
+  return `${lead}${labelled}${by}${assigned}${quiet}`;
 }
 
 /** The line under the title: what the list shows, in words, and in what order. */
@@ -167,6 +172,36 @@ export function PeopleMenu({
   );
 }
 
+/** A menu of names with counts, such as Label or Type, with Any first. */
+export function NameMenu({
+  label,
+  value,
+  counts,
+  onPick,
+}: {
+  label: string;
+  value: string | null;
+  counts: ReadonlyArray<{ name: string; count: number }>;
+  onPick: (name: string | null) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <Trigger label={label} value={value ?? "Any"} active={value !== null} />
+      <DropdownMenuContent align="end" className={cn("w-56", PEOPLE)}>
+        <Choice checked={value === null} onSelect={() => onPick(null)}>
+          Any
+        </Choice>
+        {counts.length === 0 ? null : <DropdownMenuSeparator />}
+        {counts.map(({ name, count }) => (
+          <Choice key={name} checked={value === name} count={count} onSelect={() => onPick(name)}>
+            {name}
+          </Choice>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** A menu of fixed choices, such as State, with All first counting every one. */
 export function ChoiceMenu<V extends string>({
   label,
@@ -269,6 +304,12 @@ export function ListToolbar({
           ]}
           onPick={(state) => set({ state })}
         />
+      ) : null}
+      {kind === "issue" && (facets.types.length > 0 || query.type !== null) ? (
+        <NameMenu label="Type" value={query.type} counts={facets.types} onPick={(type) => set({ type })} />
+      ) : null}
+      {kind === "issue" && (facets.labels.length > 0 || query.label !== null) ? (
+        <NameMenu label="Label" value={query.label} counts={facets.labels} onPick={(label) => set({ label })} />
       ) : null}
       <ToggleChip
         label={`Quiet ${quietDays}+ days`}

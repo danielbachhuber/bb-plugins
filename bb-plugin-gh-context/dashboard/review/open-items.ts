@@ -79,9 +79,22 @@ export interface OpenQuery {
   state: "draft" | "ready" | null;
   /** Only rows with no activity for {@link QUIET_DAYS} days. */
   quiet: boolean;
+  /** Issues only: one label they carry. Null for any. */
+  label: string | null;
+  /** Issues only: their GitHub issue type, such as Bug. Null for any. */
+  type: string | null;
 }
 
-export const DEFAULT_QUERY: OpenQuery = { sort: "opened", direction: "asc", author: null, assignee: null, state: null, quiet: false };
+export const DEFAULT_QUERY: OpenQuery = {
+  sort: "opened",
+  direction: "asc",
+  author: null,
+  assignee: null,
+  state: null,
+  quiet: false,
+  label: null,
+  type: null,
+};
 
 /** The direction a sort starts in when picked: the long-waiting, stale, and big ones first. */
 export function defaultDirection(sort: OpenSort): SortDirection {
@@ -92,7 +105,7 @@ function isQuiet(item: OpenItem, now: number): boolean {
   return now - Date.parse(item.updatedAt) >= QUIET_DAYS * DAY_MS;
 }
 
-type Filter = "author" | "assignee" | "state" | "quiet";
+type Filter = "author" | "assignee" | "state" | "quiet" | "label" | "type";
 
 function matches(item: OpenItem, query: OpenQuery, now: number, skip?: Filter): boolean {
   if (skip !== "author" && query.author !== null && item.author !== query.author) return false;
@@ -101,6 +114,8 @@ function matches(item: OpenItem, query: OpenQuery, now: number, skip?: Filter): 
   }
   if (skip !== "state" && query.state !== null && item.isDraft !== (query.state === "draft")) return false;
   if (skip !== "quiet" && query.quiet && !isQuiet(item, now)) return false;
+  if (skip !== "label" && query.label !== null && !(item.labels ?? []).includes(query.label)) return false;
+  if (skip !== "type" && query.type !== null && item.issueType !== query.type) return false;
   return true;
 }
 
@@ -136,6 +151,10 @@ export interface OpenFacets {
   drafts: number;
   ready: number;
   quiet: number;
+  /** Each label's count, most first, then by name. Empty for pull requests. */
+  labels: Array<{ name: string; count: number }>;
+  /** Each issue type's count, most first, then by name. Empty for pull requests. */
+  types: Array<{ name: string; count: number }>;
 }
 
 function counted(logins: Iterable<string>): Array<{ login: string; count: number }> {
@@ -144,6 +163,10 @@ function counted(logins: Iterable<string>): Array<{ login: string; count: number
   return [...counts]
     .map(([login, count]) => ({ login, count }))
     .sort((a, b) => b.count - a.count || a.login.localeCompare(b.login));
+}
+
+function named(names: Iterable<string>): Array<{ name: string; count: number }> {
+  return counted(names).map(({ login, count }) => ({ name: login, count }));
 }
 
 /**
@@ -161,5 +184,7 @@ export function openFacets(items: readonly OpenItem[], query: OpenQuery, now: nu
     drafts: byState.filter((item) => item.isDraft).length,
     ready: byState.filter((item) => !item.isDraft).length,
     quiet: without("quiet").filter((item) => isQuiet(item, now)).length,
+    labels: named(without("label").flatMap((item) => item.labels ?? [])),
+    types: named(without("type").flatMap((item) => (item.issueType ? [item.issueType] : []))),
   };
 }
