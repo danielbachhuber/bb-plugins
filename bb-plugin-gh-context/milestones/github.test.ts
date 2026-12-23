@@ -50,6 +50,10 @@ describe("toStoredIssue", () => {
     expect(toStoredIssue(issue({ labels: { nodes: [{ name: "bug" }, { name: "docs" }] } }), "Release 1").labels).toEqual(["bug", "docs"]);
     expect(toStoredIssue(issue(), "Release 1")).not.toHaveProperty("labels");
   });
+  it("keeps the issue type's name, and null when it has none", () => {
+    expect(toStoredIssue(issue({ issueType: { name: "Bug" } }), "Release 1").issueType).toBe("Bug");
+    expect(toStoredIssue(issue({ issueType: null }), "Release 1").issueType).toBeNull();
+  });
 });
 
 describe("addedAt", () => {

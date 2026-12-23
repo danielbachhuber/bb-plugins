@@ -132,6 +132,15 @@ export function Labels({ names }: { names: readonly string[] }) {
   );
 }
 
+/** GitHub's issue type, such as Bug, drawn before the labels and a little stronger. */
+export function IssueType({ name }: { name: string }) {
+  return (
+    <span className="shrink-0 rounded bg-muted px-1.5 text-[11px] font-medium leading-4 text-foreground" title={`Type: ${name}`}>
+      {name}
+    </span>
+  );
+}
+
 export function ItemRow({
   number,
   title,
@@ -139,6 +148,7 @@ export function ItemRow({
   facts,
   assignees,
   labels,
+  issueType,
   threadId: listedThreadId,
   onThread,
 }: {
@@ -151,6 +161,8 @@ export function ItemRow({
   assignees?: readonly string[];
   /** The issue's label names, drawn after the title. */
   labels?: readonly string[];
+  /** GitHub's issue type, such as Bug, drawn before the labels. */
+  issueType?: string | null;
   /** The thread this plugin started for the row, if it started one. */
   threadId: string | null;
   /** Opens the thread when there is one, and otherwise offers to start one. */
@@ -186,6 +198,7 @@ export function ItemRow({
           <UrlLink href={url} className="min-w-0 truncate hover:underline">
             <span className="tabular-nums text-muted-foreground">#{number}</span> {title}
           </UrlLink>
+          {issueType ? <IssueType name={issueType} /> : null}
           {labels === undefined ? null : <Labels names={labels} />}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted-foreground">

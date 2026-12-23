@@ -30,6 +30,9 @@ describe("issueMatches", () => {
     expect(issueMatches(issue, searchWords("octo export"))).toBe(true);
     expect(issueMatches(issue, searchWords("hubber"))).toBe(false);
   });
+  it("matches the issue type", () => {
+    expect(issueMatches({ ...issue, issueType: "Bug" }, searchWords("bug"))).toBe(true);
+  });
   it("matches a label", () => {
     expect(issueMatches({ ...issue, labels: ["bug", "good first issue"] }, searchWords("first"))).toBe(true);
     expect(issueMatches({ ...issue, labels: ["bug"] }, searchWords("enhancement"))).toBe(false);

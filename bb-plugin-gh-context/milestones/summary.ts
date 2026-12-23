@@ -77,6 +77,7 @@ export interface OpenIssue {
   url: string;
   assignees: string[];
   labels: string[];
+  issueType: string | null;
   standing: IssueStanding;
   addedAt: number;
 }
@@ -87,6 +88,7 @@ export interface ClosedIssue {
   url: string;
   assignees: string[];
   labels: string[];
+  issueType: string | null;
   closedAt: number;
   notDone: boolean;
 }
@@ -102,16 +104,26 @@ export function detail(
 ): { open: OpenIssue[]; closed: ClosedIssue[]; history: MilestoneHistory } {
   const open = milestone.issues
     .filter((issue) => issue.open)
-    .map(({ number, title, url, assignees, labels, standing, addedAt }) => ({ number, title, url, assignees, labels: labels ?? [], standing, addedAt }))
-    .sort((a, b) => STANDING_ORDER.indexOf(b.standing) - STANDING_ORDER.indexOf(a.standing) || b.addedAt - a.addedAt);
-  const closed = milestone.issues
-    .filter((issue) => !issue.open && issue.closedAt !== null)
-    .map(({ number, title, url, assignees, labels, closedAt, notDone }) => ({
+    .map(({ number, title, url, assignees, labels, issueType, standing, addedAt }) => ({
       number,
       title,
       url,
       assignees,
       labels: labels ?? [],
+      issueType: issueType ?? null,
+      standing,
+      addedAt,
+    }))
+    .sort((a, b) => STANDING_ORDER.indexOf(b.standing) - STANDING_ORDER.indexOf(a.standing) || b.addedAt - a.addedAt);
+  const closed = milestone.issues
+    .filter((issue) => !issue.open && issue.closedAt !== null)
+    .map(({ number, title, url, assignees, labels, issueType, closedAt, notDone }) => ({
+      number,
+      title,
+      url,
+      assignees,
+      labels: labels ?? [],
+      issueType: issueType ?? null,
       closedAt: closedAt!,
       notDone,
     }))

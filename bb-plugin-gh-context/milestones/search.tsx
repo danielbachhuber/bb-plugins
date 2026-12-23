@@ -17,12 +17,12 @@ export function milestoneMatches(milestone: { title: string }, words: readonly s
   return words.length === 0 || holdsEvery(milestone.title, words);
 }
 
-/** An issue matches on its title, its number (with or without `#`), an assignee's login, or a label. */
+/** An issue matches on its title, its number (with or without `#`), an assignee's login, its type, or a label. */
 export function issueMatches(
-  issue: { number: number; title: string; assignees: readonly string[]; labels?: readonly string[] },
+  issue: { number: number; title: string; assignees: readonly string[]; labels?: readonly string[]; issueType?: string | null },
   words: readonly string[],
 ): boolean {
-  const text = `#${issue.number} ${issue.title} ${issue.assignees.join(" ")} ${(issue.labels ?? []).join(" ")}`;
+  const text = `#${issue.number} ${issue.title} ${issue.assignees.join(" ")} ${issue.issueType ?? ""} ${(issue.labels ?? []).join(" ")}`;
   return words.length === 0 || holdsEvery(text, words);
 }
 

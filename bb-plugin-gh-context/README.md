@@ -81,9 +81,9 @@ closing pull request moves it to In Review.
 
 The **Milestones** page shows every open milestone in the repositories checked
 out here, how far along each is, and where each of its issues stands, with
-each issue's labels after its title. A search box beside each repository's
+each issue's type and labels after its title. A search box beside each repository's
 name narrows its milestones by title, and one beside a milestone's open issues
-narrows them by title, number, assignee, or label. The
+narrows them by title, number, assignee, type, or label. The
 **Dashboard** charts how people contribute to one repository over a period
 you pick, from a local mirror of its pull requests, reviews, issues, and
 releases, with a page for each person and team.

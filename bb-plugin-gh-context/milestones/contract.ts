@@ -53,6 +53,8 @@ export const milestonePageSchema = z.object({
       url: z.string(),
       assignees: z.array(z.string()),
       labels: z.array(z.string()),
+      /** GitHub's issue type, such as Bug. */
+      issueType: z.string().nullable(),
       standing: standingSchema,
       addedAt: z.number(),
       /** The thread started from this row, until it is archived. */
@@ -66,6 +68,8 @@ export const milestonePageSchema = z.object({
       url: z.string(),
       assignees: z.array(z.string()),
       labels: z.array(z.string()),
+      /** GitHub's issue type, such as Bug. */
+      issueType: z.string().nullable(),
       closedAt: z.number(),
       notDone: z.boolean(),
       threadId: z.string().nullable(),

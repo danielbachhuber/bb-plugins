@@ -36,6 +36,9 @@ const TITLES = [
 /** Some issues have none, most one, a few several. */
 const LABELS: string[][] = [["bug"], [], ["enhancement"], ["bug", "good first issue"], ["docs"], [], ["enhancement", "design", "needs triage", "blocked"]];
 
+/** GitHub's issue types, and none for some. */
+const TYPES: Array<string | null> = ["Bug", "Feature", null, "Task", "Bug"];
+
 /** Issues that add up to the row's counts, spread over the period. */
 function issuesFor(repo: string, row: Row, now: number): StoredIssue[] {
   const [number, , , open, closed, nobody, added, closedIn] = row;
@@ -55,6 +58,7 @@ function issuesFor(repo: string, row: Row, now: number): StoredIssue[] {
       notDone: !isOpen && j % 7 === 3,
       assignees: standing === "nobody" ? [] : [NAMES[i % NAMES.length]],
       labels: LABELS[i % LABELS.length],
+      issueType: TYPES[i % TYPES.length],
       createdAt: addedAt - DAY,
       closedAt,
       addedAt,

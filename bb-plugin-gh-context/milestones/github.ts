@@ -18,6 +18,8 @@ export interface StoredIssue {
   assignees: string[];
   /** Label names, as GitHub lists them. Missing from a row stored before labels were read. */
   labels?: string[];
+  /** GitHub's issue type, such as Bug; null when it has none. Missing from a row stored before types were read. */
+  issueType?: string | null;
   /** Epoch ms. */
   createdAt: number;
   closedAt: number | null;
@@ -49,6 +51,7 @@ const ISSUE_FIELDS = `
   number title url state stateReason createdAt updatedAt closedAt
   assignees(first: 5) { nodes { login } }
   labels(first: 10) { nodes { name } }
+  issueType { name }
   timelineItems(itemTypes: [MILESTONED_EVENT], last: 3) {
     nodes { ... on MilestonedEvent { createdAt milestoneTitle } }
   }
@@ -103,6 +106,8 @@ export interface RawIssue {
   assignees: { nodes: Array<{ login: string }> };
   /** Optional, so a fixture without it still parses. */
   labels?: { nodes: Array<{ name: string }> };
+  /** Optional, so a fixture without it still parses. */
+  issueType?: { name: string } | null;
   timelineItems: { nodes: Array<{ createdAt?: string; milestoneTitle?: string }> };
   closedByPullRequestsReferences: {
     nodes: Array<{ state: string; isDraft: boolean; reviewDecision: string | null }>;
@@ -162,6 +167,7 @@ export function toStoredIssue(issue: RawIssue, milestoneTitle: string): StoredIs
     notDone: issue.stateReason === "NOT_PLANNED" || issue.stateReason === "DUPLICATE",
     assignees: issue.assignees.nodes.map((who) => who.login),
     ...(issue.labels ? { labels: issue.labels.nodes.map((label) => label.name) } : {}),
+    ...(issue.issueType !== undefined ? { issueType: issue.issueType?.name ?? null } : {}),
     createdAt: Date.parse(issue.createdAt),
     closedAt: issue.closedAt === null ? null : Date.parse(issue.closedAt),
     addedAt: addedAt(issue, milestoneTitle),

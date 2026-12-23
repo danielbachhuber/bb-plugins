@@ -77,10 +77,10 @@ describe("a milestone's issues are the shared issue records", () => {
   it("reads back each milestone's issues from the records", () => {
     const db = openDb();
     const store = createStore(db as never, () => 1_000);
-    store.replaceRepo("acme/widgets", [{ ...milestone("acme/widgets", 1), issues: [issue(4, { labels: ["bug"] }), issue(3, { open: false, notDone: true, stateReason: "NOT_PLANNED", closedAt: Date.parse("2026-09-04T10:00:00Z"), standing: "nobody" })] }]);
+    store.replaceRepo("acme/widgets", [{ ...milestone("acme/widgets", 1), issues: [issue(4, { labels: ["bug"], issueType: "Bug" }), issue(3, { open: false, notDone: true, stateReason: "NOT_PLANNED", closedAt: Date.parse("2026-09-04T10:00:00Z"), standing: "nobody" })] }]);
     expect(store.readOne("acme/widgets", 1)?.issues).toEqual([
       issue(3, { open: false, notDone: true, stateReason: "NOT_PLANNED", closedAt: Date.parse("2026-09-04T10:00:00Z"), standing: "nobody" }),
-      issue(4, { labels: ["bug"] }),
+      issue(4, { labels: ["bug"], issueType: "Bug" }),
     ]);
     expect(createIssueTable(db as never).get("acme/widgets", 4)?.core).toMatchObject({ state: "OPEN", milestone: { number: 1 } });
   });
