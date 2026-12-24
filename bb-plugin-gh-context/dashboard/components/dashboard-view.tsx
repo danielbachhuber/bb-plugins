@@ -198,7 +198,8 @@ export function DashboardView({
   switcher?: ReactNode;
 }) {
   const message = error ?? data?.sync.error ?? null;
-  const backfill = data === null ? null : backfillNotice(data.sync);
+  // With no repository chosen there is nothing importing, so no notice.
+  const backfill = data === null || data.repository === null ? null : backfillNotice(data.sync);
 
   return (
     <div className="h-full min-h-0 flex-1 overflow-y-auto">
