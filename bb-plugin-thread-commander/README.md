@@ -1,8 +1,8 @@
 # Thread Commander
 
-Every thread on one page as a lane of its goal's stops, sorted by what needs you, with the selected thread's chat beside it.
+Every thread on one page as a lane of its goal's stops, most recent activity first, with the selected thread's chat beside it.
 
-![Thread Commander: two threads waiting on you at the top, each a lane of its goal's stops with the current one outlined, a failed review in red, and the oldest question open as a chat on the right](screenshots/page--lanes.png)
+![Thread Commander: threads with the most recent activity at the top, each a lane of its goal's stops with the current one outlined, and the oldest question open as a chat on the right](screenshots/page--lanes.png)
 
 ## Key features
 
@@ -10,9 +10,9 @@ Every thread on one page as a lane of its goal's stops, sorted by what needs you
 
 A thread with a goal from [Tokenomics](https://getbb.app/marketplace/tokenomics) shows its "Done is" entries as stops along a lane. Done stops are green with a check, the current one is outlined in the thread's color, and the stops still to do are dashed. A grouped entry shows its count, such as 4/9. When no entry is marked current, the first one not yet done stands for where the thread is. Under the lane are the thread's last line, the time left on its estimate, and how many Impromptu UI cards are open above its composer. A thread without a goal keeps its row, with its last line in place of the stops.
 
-### Sorted by what needs you
+### Most recent activity first
 
-The list is in bands: **Waiting on you** (the longest wait first), **Failed**, **Finished, unread**, **Working**, **Done recently**, and **Quiet**. Past the first three quiet threads, the rest fold behind **Show more**. The chips along the top filter to one state, and **Search threads…** matches titles, projects, and goals.
+The list puts the thread that changed most recently at the top. Each row's dot and state word show whether it is waiting on you, failed, unread, working, or idle, and the chips along the top filter to one state. **Search threads…** matches titles, projects, and goals.
 
 ### The selected thread open beside the list
 

@@ -87,9 +87,9 @@ function Page({ select, threads = THREADS }: { select: string | null; threads?: 
   );
 }
 
-/** Every thread as a lane of its goal's stops, sorted by what needs you, with the oldest question open as a chat beside the list. */
+/** Every thread as a lane of its goal's stops, the most recent activity first, with the oldest question open as a chat beside the list. */
 export const Lanes_ = () => <Page select="t1" />;
 Lanes_.storyName = "Lanes";
 
-/** A thread without a goal keeps its row, with its last line and no stops. Quiet threads fold behind "Show more". */
+/** A thread without a goal keeps its row, with its last line and no stops. */
 export const WithoutGoals = () => <Page select="t6" />;

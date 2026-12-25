@@ -41,6 +41,11 @@ export function ago(at: number, now: number): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
+/** The lanes' order: the most recent activity first. */
+export function byActivity(threads: readonly ThreadView[]): ThreadView[] {
+  return [...threads].sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+}
+
 /** After you answer `currentId`, the thread to open next: the next one waiting on you, else stay. */
 export function nextFocus(ranked: readonly ThreadView[], currentId: string | null): string | null {
   const waiting = ranked.find((thread) => thread.state === "needs-you" && thread.id !== currentId);

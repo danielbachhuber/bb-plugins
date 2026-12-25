@@ -1,11 +1,11 @@
-// Every thread as a lane of its goal's stops, sorted by what needs you, with
+// Every thread as a lane of its goal's stops, the most recent activity first, with
 // the selected thread's chat in a panel beside the list. Display only: the
 // caller owns selection and supplies the chat.
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { lineFor } from "@/commander/derive";
-import { ago, bandOf, rankThreads } from "@/commander/sort";
-import { BANDS, type Band, type Stop, type ThreadState, type ThreadView } from "@/commander/types";
+import { ago, byActivity } from "@/commander/sort";
+import type { Stop, ThreadState, ThreadView } from "@/commander/types";
 
 // Inline colors, because bb's stylesheet doesn't carry every Tailwind color.
 const AMBER = "#d97706";
@@ -26,9 +26,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "working", label: "Working" },
   { id: "all", label: "All" },
 ];
-
-/** Quiet threads past this many fold behind a "Show N more" row. */
-const QUIET_SHOWN = 3;
 
 /** Each stop's look: done, the current one (in the thread's tone), still to do, or dropped. */
 function stopStyle(stop: Stop, tone: string): CSSProperties {
@@ -126,9 +123,8 @@ export interface LanesProps {
 export function Lanes({ threads, now, selectedId, onSelect, renderChat }: LanesProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [showQuiet, setShowQuiet] = useState(false);
 
-  const ranked = useMemo(() => rankThreads(threads, now), [threads, now]);
+  const ranked = useMemo(() => byActivity(threads), [threads]);
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase();
     return ranked.filter(
@@ -136,19 +132,7 @@ export function Lanes({ threads, now, selectedId, onSelect, renderChat }: LanesP
     );
   }, [ranked, filter, query]);
 
-  const bands = useMemo(() => {
-    const grouped = new Map<Band, ThreadView[]>();
-    for (const thread of shown) {
-      const band = bandOf(thread, now);
-      grouped.set(band, [...(grouped.get(band) ?? []), thread]);
-    }
-    return BANDS.flatMap((band) => (grouped.has(band) ? [{ band, threads: grouped.get(band)! }] : []));
-  }, [shown, now]);
-
-  const visible = useMemo(
-    () => bands.flatMap(({ band, threads: list }) => (band === "Quiet" && !showQuiet && !query ? list.slice(0, QUIET_SHOWN) : list)),
-    [bands, showQuiet, query],
-  );
+  const visible = shown;
   const selected = threads.find((t) => t.id === selectedId) ?? null;
 
   // Arrow keys (or j and k) move the selection through the visible rows.
@@ -200,25 +184,10 @@ export function Lanes({ threads, now, selectedId, onSelect, renderChat }: LanesP
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-y-auto" role="list" aria-label="Threads">
-          {bands.length === 0 && <div className="p-6 text-sm text-muted-foreground">No threads match.</div>}
-          {bands.map(({ band, threads: list }) => {
-            const folded = band === "Quiet" && !showQuiet && !query ? list.length - QUIET_SHOWN : 0;
-            return (
-              <section key={band}>
-                <h2 className="sticky top-0 z-10 border-b bg-background px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground" style={{ borderColor: LINE }}>
-                  {band} · {list.length}
-                </h2>
-                {(folded > 0 ? list.slice(0, QUIET_SHOWN) : list).map((thread) => (
-                  <Row key={thread.id} thread={thread} now={now} selected={thread.id === selectedId} onSelect={() => onSelect(thread.id)} />
-                ))}
-                {folded > 0 && (
-                  <button type="button" onClick={() => setShowQuiet(true)} className="w-full px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/40">
-                    Show {folded} more quiet {folded === 1 ? "thread" : "threads"}
-                  </button>
-                )}
-              </section>
-            );
-          })}
+          {visible.length === 0 && <div className="p-6 text-sm text-muted-foreground">No threads match.</div>}
+          {visible.map((thread) => (
+            <Row key={thread.id} thread={thread} now={now} selected={thread.id === selectedId} onSelect={() => onSelect(thread.id)} />
+          ))}
         </div>
         <aside className="flex w-[40%] min-w-[400px] max-w-[720px] shrink-0 flex-col border-l" style={{ borderColor: LINE }} aria-label="Selected thread">
           {selected ? (

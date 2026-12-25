@@ -9,7 +9,7 @@
   },
   "bb": {
     "name": "Thread Commander",
-    "description": "Every thread on one page as a lane of its goal's stops, sorted by what needs you, with the selected thread's chat beside it.",
+    "description": "Every thread on one page as a lane of its goal's stops, most recent activity first, with the selected thread's chat beside it.",
     "branding": {
       "icon": "Layers"
     },

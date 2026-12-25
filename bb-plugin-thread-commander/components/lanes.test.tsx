@@ -60,18 +60,18 @@ describe("Lanes", () => {
     expect([...host.querySelectorAll("[data-testid=chat]")].map((c) => c.textContent)).toEqual(["a"]);
   });
 
-  it("puts what needs you first and folds quiet threads", () => {
+  it("lists the most recent activity first", () => {
     const { host } = render(threads, null);
-    const headings = [...host.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(headings).toEqual(["Waiting on you · 1", "Failed · 1", "Working · 1", "Quiet · 8"]);
-    expect(host.textContent).toContain("Show 5 more quiet threads");
+    const titles = [...host.querySelectorAll("[aria-label='Threads'] > button")].map((b) => b.querySelector("span + span")?.textContent);
+    expect(titles.slice(0, 3)).toEqual(["Thread b", "Thread c", "Thread a"]);
+    expect(titles).toHaveLength(11);
   });
 
   it("filters by state", () => {
     const { host } = render(threads, null);
     const failed = [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Failed"))!;
     act(() => failed.click());
-    expect([...host.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Failed · 1"]);
+    expect(host.querySelectorAll("[aria-label='Threads'] > button")).toHaveLength(1);
   });
 
   it("moves the selection with the arrow keys", () => {
@@ -79,6 +79,6 @@ describe("Lanes", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
     });
-    expect(onSelect).toHaveBeenCalledWith("c");
+    expect(onSelect).toHaveBeenCalledWith("q0");
   });
 });
