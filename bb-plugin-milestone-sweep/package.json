@@ -26,7 +26,7 @@
   "dependencies": {
     "@danielb/gh-shared": "file:../gh-shared",
     "@danielbachhuber/bb-plugin-component-library": "^1.4.0",
-    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hugeicons/core-free-icons": "^4.5.1",
     "@hugeicons/react": "^1.1.11",
     "zod": "4.6.7"
   },

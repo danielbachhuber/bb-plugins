@@ -73,7 +73,7 @@
     }
   },
   "devDependencies": {
-    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hugeicons/core-free-icons": "^4.5.1",
     "@hugeicons/react": "^1.1.11",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
@@ -90,7 +90,7 @@
     "react-day-picker": "^10.0.3",
     "@get-bb/plugin-sdk": "0.4.47",
     "sonner": "^1.7.4",
-    "@radix-ui/react-dropdown-menu": "^2.2.1"
+    "@radix-ui/react-dropdown-menu": "^2.3.1"
   },
   "scripts": {
     "test": "vitest run",
