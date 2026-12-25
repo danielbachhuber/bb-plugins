@@ -49,3 +49,42 @@ export function rememberScreen(subPath: string): void {
     // Not worth failing a render over.
   }
 }
+
+const SORT_KEY = "gh-context:dashboard:sort:";
+
+export interface RememberedSort<S extends string> {
+  sort: S;
+  direction: "asc" | "desc";
+}
+
+/**
+ * The sort last picked on one list, such as `list:issue` or `stage:waiting`,
+ * so coming back to the page shows the list in the order it was left in.
+ * Only the sort is kept: a filter left on hides rows someone may not expect
+ * to be missing.
+ */
+export function rememberedSort<S extends string>(
+  list: string,
+  allowed: readonly S[],
+  fallback: RememberedSort<NoInfer<S>>,
+): RememberedSort<S> {
+  try {
+    const raw = window.localStorage.getItem(SORT_KEY + list);
+    if (raw === null) return fallback;
+    const value = JSON.parse(raw) as { sort?: unknown; direction?: unknown };
+    if (allowed.includes(value.sort as S) && (value.direction === "asc" || value.direction === "desc")) {
+      return { sort: value.sort as S, direction: value.direction };
+    }
+  } catch {
+    // Storage switched off, or a value from an older build.
+  }
+  return fallback;
+}
+
+export function rememberSort(list: string, { sort, direction }: RememberedSort<string>): void {
+  try {
+    window.localStorage.setItem(SORT_KEY + list, JSON.stringify({ sort, direction }));
+  } catch {
+    // Not worth failing a render over.
+  }
+}

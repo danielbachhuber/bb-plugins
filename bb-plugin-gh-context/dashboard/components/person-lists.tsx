@@ -194,7 +194,7 @@ export function AwaitingList({
   /** On a team's page, which members each one waits on. */
   showReviewers?: boolean;
 }) {
-  const { query, setQuery, shown, authors } = useLocalList(rows, WAITING_KEYS, { sort: "wait", direction: "desc", author: null });
+  const { query, setQuery, shown, authors } = useLocalList(rows, WAITING_KEYS, { sort: "wait", direction: "desc", author: null }, "person:awaiting");
   return (
     <section className="mt-8" aria-labelledby="person-awaiting">
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -18,7 +18,7 @@ import { MilestoneView } from "@/dashboard/components/milestone-view";
 import { StageView } from "@/dashboard/components/stage-view";
 import { OpenItemsView } from "@/dashboard/components/open-items-view";
 import { BatchDialog, type BatchItem } from "@/dashboard/components/batch-dialog";
-import { describeFilters } from "@/dashboard/components/list-toolbar";
+import { describeFilters, SORTS as OPEN_SORTS } from "@/dashboard/components/list-toolbar";
 
 import type { rpcContract } from "./contract.js";
 import {
@@ -43,7 +43,30 @@ import { announceStartedThread, useStartThreadBox, type StartThreadDraft } from 
 import { DEFAULT_QUERY } from "./review/open-items.js";
 import { DEFAULT_AUTHORED_QUERY, DEFAULT_WAITING_QUERY } from "./review/list-query.js";
 import { batchTitle, promptFor, type ThreadSeed } from "./components/thread-seed.js";
-import { rememberedScreen, rememberedSelection, rememberScreen, rememberSelection } from "./remember.js";
+import {
+  rememberedScreen,
+  rememberedSelection,
+  rememberedSort,
+  rememberScreen,
+  rememberSelection,
+  rememberSort,
+} from "./remember.js";
+
+// Each list opens in the sort it was last left in, with its filters cleared.
+const AUTHORED_SORT_KEYS = ["opened", "merged", "firstReview", "mergeTime", "size"] as const;
+const WAITING_SORT_KEYS = ["wait", "author"] as const;
+const authoredStart = (): AuthoredQuery => ({
+  ...DEFAULT_AUTHORED_QUERY,
+  ...rememberedSort("person:authored", AUTHORED_SORT_KEYS, DEFAULT_AUTHORED_QUERY),
+});
+const waitingStart = (): WaitingQuery => ({
+  ...DEFAULT_WAITING_QUERY,
+  ...rememberedSort("stage:waiting", WAITING_SORT_KEYS, DEFAULT_WAITING_QUERY),
+});
+const listStart = (kind: "issue" | "pull"): OpenQuery => ({
+  ...DEFAULT_QUERY,
+  ...rememberedSort(`list:${kind}`, OPEN_SORTS[kind], DEFAULT_QUERY),
+});
 import { useThreadStatus } from "@danielbachhuber/bb-plugin-component-library/thread-status";
 import { StartThreadContext, ThreadStatusContext } from "@danielbachhuber/bb-plugin-component-library/item-row";
 
@@ -149,16 +172,18 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
   const [selection, setSelection] = useState<Selection>(rememberedSelection);
   const [authoredPage, setAuthoredPage] = useState(0);
   const [waitingPage, setWaitingPage] = useState(0);
-  const [authoredQuery, setAuthoredQuery] = useState<AuthoredQuery>(DEFAULT_AUTHORED_QUERY);
-  const [waitingQuery, setWaitingQuery] = useState<WaitingQuery>(DEFAULT_WAITING_QUERY);
+  const [authoredQuery, setAuthoredQuery] = useState<AuthoredQuery>(authoredStart);
+  const [waitingQuery, setWaitingQuery] = useState<WaitingQuery>(waitingStart);
   // A changed filter or sort starts the list over from its first page.
   const queryAuthored = useCallback((next: AuthoredQuery) => {
     setAuthoredPage(0);
     setAuthoredQuery(next);
+    rememberSort("person:authored", next);
   }, []);
   const queryWaiting = useCallback((next: WaitingQuery) => {
     setWaitingPage(0);
     setWaitingQuery(next);
+    rememberSort("stage:waiting", next);
   }, []);
   // A shorter span has fewer pages; the server clamps, and this follows it
   // back to the first page rather than leaving a stale number in hand.
@@ -209,12 +234,16 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
   const milestone = milestoneFrom(shown);
   const list = listFrom(shown);
   const [listPage, setListPage] = useState(0);
-  const [listQuery, setListQuery] = useState<OpenQuery>(DEFAULT_QUERY);
+  const [listQuery, setListQuery] = useState<OpenQuery>(() => (list === null ? DEFAULT_QUERY : listStart(list)));
   // A changed filter or sort starts the list over from its first page.
-  const query = useCallback((next: OpenQuery) => {
-    setListPage(0);
-    setListQuery(next);
-  }, []);
+  const query = useCallback(
+    (next: OpenQuery) => {
+      setListPage(0);
+      setListQuery(next);
+      if (list !== null) rememberSort(`list:${list}`, next);
+    },
+    [list],
+  );
   // Batch reads every matching row when it opens, not with each page. Every
   // list on every page opens the same dialog, saying which list it came from.
   const [batch, setBatch] = useState<{
@@ -332,7 +361,7 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
   const openPerson = useCallback(
     (who: string) => {
       setAuthoredPage(0);
-      setAuthoredQuery(DEFAULT_AUTHORED_QUERY);
+      setAuthoredQuery(authoredStart());
       navigate.toPluginPanel(PANEL_PATH, { subPath: `person/${encodeURIComponent(who)}` });
     },
     [navigate],
@@ -340,7 +369,7 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
   const openTeam = useCallback(
     (slug: string) => {
       setAuthoredPage(0);
-      setAuthoredQuery(DEFAULT_AUTHORED_QUERY);
+      setAuthoredQuery(authoredStart());
       navigate.toPluginPanel(PANEL_PATH, { subPath: `team/${encodeURIComponent(slug)}` });
     },
     [navigate],
@@ -348,7 +377,7 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
   const openStage = useCallback(
     (which: StageKey) => {
       setWaitingPage(0);
-      setWaitingQuery(DEFAULT_WAITING_QUERY);
+      setWaitingQuery(waitingStart());
       navigate.toPluginPanel(PANEL_PATH, { subPath: `stage/${which}` });
     },
     [navigate],
@@ -356,7 +385,7 @@ function ContributorDashboardPage({ subPath }: PluginNavPanelProps) {
   const openItemsList = useCallback(
     (kind: "issue" | "pull") => {
       setListPage(0);
-      setListQuery(DEFAULT_QUERY);
+      setListQuery(listStart(kind));
       navigate.toPluginPanel(PANEL_PATH, { subPath: kind === "issue" ? "issues" : "pulls" });
     },
     [navigate],

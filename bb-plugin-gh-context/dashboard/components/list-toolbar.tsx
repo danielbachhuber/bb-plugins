@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 type Kind = "issue" | "pull";
 type Sort = OpenQuery["sort"];
 
-const SORTS: Record<Kind, Sort[]> = { pull: ["opened", "activity", "size", "author"], issue: ["opened", "activity", "author"] };
+export const SORTS: Record<Kind, Sort[]> = { pull: ["opened", "activity", "size", "author"], issue: ["opened", "activity", "author"] };
 const SORT_LABEL: Record<Sort, string> = { opened: "Opened", activity: "Last activity", size: "Size", author: "Author" };
 const DIRECTION_LABEL: Record<Sort, { asc: string; desc: string }> = {
   opened: { asc: "Oldest", desc: "Newest" },

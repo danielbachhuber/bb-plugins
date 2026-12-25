@@ -4,6 +4,7 @@
 // asking again.
 import { useMemo, useState } from "react";
 
+import { rememberedSort, rememberSort } from "@/dashboard/remember";
 import { filterPeople, peopleFacets, sortBy, type LoginCount, type SortDirection } from "@/dashboard/review/list-query";
 
 export interface LocalQuery<S extends string> {
@@ -17,8 +18,16 @@ export function useLocalList<T extends { author: string | null }, S extends stri
   rows: readonly T[],
   keys: Record<S, (row: T) => number | string | null>,
   initial: LocalQuery<NoInfer<S>>,
+  /** Keeps the sort picked here for the next visit, under this name. */
+  remember?: string,
 ): { query: LocalQuery<S>; setQuery: (next: LocalQuery<S>) => void; shown: T[]; authors: LoginCount[] } {
-  const [query, setQuery] = useState(initial);
+  const [query, setQueryState] = useState<LocalQuery<S>>(() =>
+    remember === undefined ? initial : { ...initial, ...rememberedSort(remember, Object.keys(keys) as S[], initial) },
+  );
+  const setQuery = (next: LocalQuery<S>) => {
+    setQueryState(next);
+    if (remember !== undefined) rememberSort(remember, next);
+  };
   const shown = useMemo(
     () => sortBy(filterPeople(rows, { author: query.author, assignee: null }), keys[query.sort], query.direction),
     // The keys are module constants.

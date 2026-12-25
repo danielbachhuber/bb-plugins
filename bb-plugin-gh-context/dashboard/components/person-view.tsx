@@ -71,7 +71,7 @@ function TeamAwaitingList({
   onBatch: (heading: string, rows: readonly BatchItem[]) => void;
   onThread: (seed: ThreadSeed, threadId: string | null) => void;
 }) {
-  const { query, setQuery, shown, authors } = useLocalList(rows, WAITING_KEYS, { sort: "wait", direction: "desc", author: null });
+  const { query, setQuery, shown, authors } = useLocalList(rows, WAITING_KEYS, { sort: "wait", direction: "desc", author: null }, "person:team-awaiting");
   return (
     <section className="mt-8" aria-labelledby="person-team-awaiting">
       <div className="flex flex-wrap items-center justify-between gap-2">

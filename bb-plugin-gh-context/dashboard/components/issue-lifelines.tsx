@@ -13,6 +13,7 @@ import type { BatchItem } from "./batch-dialog";
 import { ItemRow } from "@danielbachhuber/bb-plugin-component-library/item-row";
 import { BatchButton, SortMenu, ToggleChip, type SortOption } from "./list-toolbar";
 import type { ThreadSeed } from "./thread-seed";
+import { rememberedSort, rememberSort } from "@/dashboard/remember";
 
 // Written out rather than set as Tailwind classes: bb's stylesheet is
 // prebuilt, so an arbitrary colour class a plugin invents has no rule.
@@ -244,11 +245,14 @@ export function AssignedIssues({
   now: number;
 }) {
   const [page, setPage] = useState(0);
-  const [query, setQuery] = useState<{ sort: IssueSort; direction: "asc" | "desc"; stalled: boolean }>({
-    sort: "held",
-    direction: "desc",
+  const [query, setQuery] = useState<{ sort: IssueSort; direction: "asc" | "desc"; stalled: boolean }>(() => ({
+    ...rememberedSort(
+      "person:issues",
+      ISSUE_SORTS.map((option) => option.key),
+      { sort: "held", direction: "desc" },
+    ),
     stalled: false,
-  });
+  }));
   const kept = useMemo(
     () => sortBy(query.stalled ? issues.filter((issue) => isStalled(issue, now)) : issues, ISSUE_KEYS[query.sort], query.direction),
     [issues, query, now],
@@ -257,6 +261,7 @@ export function AssignedIssues({
   const change = (next: Partial<typeof query>) => {
     setPage(0);
     setQuery({ ...query, ...next });
+    if (next.sort !== undefined && next.direction !== undefined) rememberSort("person:issues", { sort: next.sort, direction: next.direction });
   };
   const pages = Math.max(1, Math.ceil(kept.length / PAGE));
   const current = Math.min(page, pages - 1);
