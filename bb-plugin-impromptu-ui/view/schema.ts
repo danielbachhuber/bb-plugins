@@ -188,7 +188,7 @@ export function fillDraft(action: Action, original: string, draft: string | unde
  */
 export const variationSchema = z
   .object({
-    label: z.string().trim().min(1).max(80).describe('Its name in the film strip, such as "Original", "A", or "B".'),
+    label: z.string().trim().min(1).max(80).describe('Its name in the film strip, such as "Original", "A", or "B". In a pair of two it is the tab and column heading: "Before" and "After" for an old and new version, or what each one is, such as "Mobile" and "Desktop".'),
     description: markdown.default("").describe("Markdown: what is different about this one."),
     image: z.string().trim().min(1).max(1_000).describe("A PNG, JPEG, WebP, or GIF, absolute or relative to where publish runs."),
   })

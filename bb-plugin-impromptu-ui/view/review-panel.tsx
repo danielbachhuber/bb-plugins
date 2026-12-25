@@ -288,10 +288,9 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial, ini
   const [zoomed, setZoomed] = useState<number | null>(null);
   const locked = sent !== undefined || record?.state === "dismissed";
   const send = (pick: number | null) => onSubmit({ pick, notes: ["", ""], overall: note });
-  const sides = [
-    { name: "Before", variation: item.variations[0]! },
-    { name: "After", variation: item.variations[1]! },
-  ] as const;
+  // Each side goes by its variation's label, such as "Before" and "After", or
+  // "Mobile" and "Desktop" for a pair that is not an old and new version.
+  const sides = item.variations.slice(0, 2).map((variation) => ({ name: variation.label, variation }));
 
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
@@ -308,7 +307,7 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial, ini
         <div role="tablist" aria-label="Before and after" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5">
           {[
             ...sides.map((side, index) => ({
-              key: side.name,
+              key: `side-${index}`,
               label: side.name,
               selected: layout === "flip" && showing === index,
               onClick: () => {
@@ -324,7 +323,7 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial, ini
               role="tab"
               aria-selected={tab.selected}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium",
+                "max-w-40 truncate rounded-md px-2.5 py-1 text-xs font-medium",
                 tab.selected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
               )}
               onClick={tab.onClick}
@@ -339,9 +338,9 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial, ini
       {layout === "side" ? (
         <div aria-label="Before and after images" className="grid grid-cols-2 items-start gap-3">
           {sides.map((side, index) => (
-            <div key={side.name} className="flex min-w-0 flex-col gap-1.5">
+            <div key={index} className="flex min-w-0 flex-col gap-1.5">
               <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{side.name}</div>
-              <VariationImage url={imageUrl(index)} label={`${side.name}: ${side.variation.label}`} onZoom={() => setZoomed(index)} />
+              <VariationImage url={imageUrl(index)} label={side.name} onZoom={() => setZoomed(index)} />
               {side.variation.description === "" ? null : (
                 <div className="text-xs text-muted-foreground [&_*]:!text-xs [&_p]:!my-0">
                   <Markdown content={side.variation.description} />
@@ -355,14 +354,14 @@ function BeforeAfterPanel({ item, record, imageUrl, busy, onSubmit, initial, ini
           {/* Both images in one cell, so each starts in the same place and the cell keeps the taller one's height. */}
           <div tabIndex={0} aria-label="Before and after images" className="grid outline-none">
             {sides.map((side, index) => (
-              <div key={side.name} className={cn("[grid-area:1/1]", showing === index ? "visible" : "invisible")} aria-hidden={showing !== index}>
-                <VariationImage url={imageUrl(index)} label={`${side.name}: ${side.variation.label}`} onZoom={() => setZoomed(index)} />
+              <div key={index} className={cn("[grid-area:1/1]", showing === index ? "visible" : "invisible")} aria-hidden={showing !== index}>
+                <VariationImage url={imageUrl(index)} label={side.name} onZoom={() => setZoomed(index)} />
               </div>
             ))}
           </div>
-          {sides[showing].variation.description === "" ? null : (
+          {sides[showing]!.variation.description === "" ? null : (
             <div className="-mt-1 text-xs text-muted-foreground [&_*]:!text-xs [&_p]:!my-0">
-              <Markdown content={sides[showing].variation.description} />
+              <Markdown content={sides[showing]!.variation.description} />
             </div>
           )}
         </>

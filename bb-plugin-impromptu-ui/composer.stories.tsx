@@ -596,12 +596,12 @@ const beforeAfterTurns: Turn[] = [
   },
 ];
 
-/** One proposed change: Before and After in the same place, flipped with the tabs or the arrow keys, and Build it to go ahead. */
+/** One proposed change: the original and the change in the same place, each tab named for its screenshot, flipped with the tabs or the arrow keys, and Build it to go ahead. */
 export function BeforeAfter() {
   return <ThreadStage turns={beforeAfterTurns} view={stored(beforeAfterView)} reviewLayout="flip" />;
 }
 
-/** The same change with Side by side chosen: Before and After next to each other, for comparing rather than spotting what moved. */
+/** The same change with Side by side chosen: both screenshots next to each other, each under its label, for comparing rather than spotting what moved. */
 export function BeforeAfterSideBySide() {
   return <ThreadStage turns={beforeAfterTurns} view={stored(beforeAfterView)} reviewLayout="side" />;
 }
