@@ -1196,6 +1196,23 @@ export default async function plugin(bb: BbPluginApi) {
         }),
       };
     },
+    goal_progress: async ({ threadIds }) => {
+      const wanted = new Set(threadIds);
+      const now = Date.now();
+      // One local query for the goals, one per goal for what it has used, and
+      // one call to bb for the threads whose last turn failed.
+      const open = goals.activeCurrent().filter((goal) => wanted.has(goal.threadId) && goal.outcome === null && goal.shape !== "none");
+      const flags = await threadFlags(open.map((goal) => goal.threadId));
+      return {
+        goals: open.map((goal) => ({
+          threadId: goal.threadId,
+          text: goal.text,
+          entries: goal.entries.map((entry) => ({ label: entry.label, state: entry.state, count: entry.count ?? null })),
+          left: remainingLabel(goal, goals.spentOn(goal, now)),
+          failed: flags.get(goal.threadId)?.failed === true,
+        })),
+      };
+    },
     goal_outcomes: ({ since }) => {
       const all = goals.since(since);
       // The latest goal of each thread stands for it; earlier ones were revised.

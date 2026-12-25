@@ -340,6 +340,21 @@ export const rpcContract = defineRpcContract({
         background: z.enum(["background-agent", "background-command"]).nullable() })),
     }),
   },
+  /** Each open goal's text and "Done is" list for the given threads, whatever the sidebar setting, for Thread Commander's lanes. */
+  goal_progress: {
+    input: z.object({ threadIds: z.array(z.string().min(1).max(200)).max(2000) }),
+    output: z.object({
+      goals: z.array(z.object({
+        threadId: z.string(),
+        text: z.string(),
+        entries: z.array(z.object({ label: z.string(), state: entryStateSchema, count: z.object({ done: z.number(), total: z.number() }).nullable() })),
+        /** Time or tokens left on the estimate, such as "~2 turns left", or null. */
+        left: z.string().nullable(),
+        /** The thread's last turn failed, as on a provider error, even while bb waits to retry it. */
+        failed: z.boolean(),
+      })),
+    }),
+  },
   /** Outcomes since `since`: tokens and time per outcome, goal vs no goal by start, and how estimates held. */
   goal_outcomes: {
     input: z.object({ since: z.number().int().nonnegative() }),
