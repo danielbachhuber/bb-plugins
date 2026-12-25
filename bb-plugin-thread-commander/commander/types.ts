@@ -1,16 +1,26 @@
 // The shapes Thread Commander's pure core works with. No bb imports here, so
-// sort and layout can be tested alone.
+// sort and derive can be tested alone.
 
 /** What a thread needs from you, in the order the list ranks them. */
 export type ThreadState = "needs-you" | "failed" | "unread" | "working" | "done" | "idle";
 
-export interface Goal {
-  /** "Done is" entries reached. */
-  done: number;
-  /** "Done is" entries in total. */
-  total: number;
-  /** Tokenomics' own label, such as "1 of 3 · Tests pass". */
+/** One "Done is" entry of a thread's goal: a stop on its lane. */
+export interface Stop {
   label: string;
+  state: "todo" | "current" | "done" | "dropped";
+  /** How far a grouped entry has come, such as 2 of 9 findings. */
+  count: { done: number; total: number } | null;
+}
+
+export interface Goal {
+  /** What the thread is for, such as "Export the widget list to CSV". */
+  text: string;
+  /** Entries finished (done or dropped). */
+  done: number;
+  total: number;
+  stops: Stop[];
+  /** What is left on the estimate, such as "~2 turns left", or null. */
+  left: string | null;
 }
 
 /** One thread, flattened from bb's sidebar view plus what other plugins know about it. */
@@ -32,9 +42,6 @@ export interface ThreadView {
   href: string;
 }
 
-export type Zoom = "overview" | "cards" | "live";
-export const ZOOMS: readonly Zoom[] = ["overview", "cards", "live"];
-
 export type Band =
   | "Waiting on you"
   | "Failed"
@@ -44,11 +51,3 @@ export type Band =
   | "Quiet";
 
 export const BANDS: readonly Band[] = ["Waiting on you", "Failed", "Finished, unread", "Working", "Done recently", "Quiet"];
-
-/** How much room a row gets in the fisheye. */
-export type RowSize = "chat" | "strip" | "line";
-
-export type LayoutItem =
-  | { kind: "band"; band: Band }
-  | { kind: "row"; size: RowSize; thread: ThreadView; distance: number }
-  | { kind: "folded"; threads: ThreadView[] };

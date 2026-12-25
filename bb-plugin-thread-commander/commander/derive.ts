@@ -74,9 +74,18 @@ export function toThreadViews(
     });
 }
 
-/** What a row shows under its title: the last line, else a word for its state. */
+/** A line of markdown as plain text: links keep their words, and emphasis, code marks, and leading bullets or headings go. */
+export function plainText(line: string): string {
+  return line
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|`)/g, "")
+    .replace(/^\s*(?:[-*+]\s+|#+\s+|>\s*|\d+\.\s+)/, "")
+    .trim();
+}
+
+/** What a row shows under its lane: the last line, else a word for its state. */
 export function lineFor(thread: ThreadView): string {
-  if (thread.lastLine) return thread.lastLine;
+  if (thread.lastLine) return plainText(thread.lastLine);
   switch (thread.state) {
     case "needs-you":
       return thread.cards > 0 ? `${thread.cards} card${thread.cards === 1 ? "" : "s"} waiting for you` : "Waiting for your answer";

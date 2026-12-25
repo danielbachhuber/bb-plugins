@@ -31,11 +31,6 @@ export function rankThreads(threads: readonly ThreadView[], now: number): Thread
   });
 }
 
-/** Whether a thread asks for you: it is never folded away, at any zoom. */
-export function needsAttention(thread: ThreadView): boolean {
-  return thread.state === "needs-you" || thread.state === "failed" || thread.state === "unread";
-}
-
 /** "now", "42m", "3h", "2d": how long ago `at` was. */
 export function ago(at: number, now: number): string {
   const minutes = Math.floor(Math.max(0, now - at) / 60_000);
@@ -44,4 +39,10 @@ export function ago(at: number, now: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
+}
+
+/** After you answer `currentId`, the thread to open next: the next one waiting on you, else stay. */
+export function nextFocus(ranked: readonly ThreadView[], currentId: string | null): string | null {
+  const waiting = ranked.find((thread) => thread.state === "needs-you" && thread.id !== currentId);
+  return waiting?.id ?? currentId ?? ranked[0]?.id ?? null;
 }

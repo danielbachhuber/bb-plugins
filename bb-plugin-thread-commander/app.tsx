@@ -1,14 +1,13 @@
-// bb-plugin-thread-commander app: one page with every thread in a fisheye,
-// sorted by what needs you, with the focused thread open as bb's live chat.
+// bb-plugin-thread-commander app: one page with every thread as a lane of its
+// goal's stops, sorted by what needs you, with the selected thread open as
+// bb's live chat beside the list.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { definePluginApp, experimental_useSidebarThreads, ThreadChat, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 
 import { CHANGED } from "./commander/channel";
 import { NO_EXTRAS, toThreadViews, type Extras } from "./commander/derive";
-import { nextFocus } from "./commander/layout";
-import { rankThreads } from "./commander/sort";
-import type { Zoom } from "./commander/types";
-import { Fisheye } from "./components/fisheye";
+import { nextFocus, rankThreads } from "./commander/sort";
+import { Lanes } from "./components/lanes";
 import { SidebarLink } from "./components/sidebar-link";
 import type { rpcContract } from "./contract";
 
@@ -50,12 +49,16 @@ function CommanderPage() {
   const extras = useExtras(activeIds);
   const now = useNow();
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<Zoom>("cards");
 
   const threads = useMemo(() => {
     const names = Object.fromEntries(state.projects.map((p) => [p.id, p.name]));
     return toThreadViews(state.threads, names, extras ?? NO_EXTRAS, now);
   }, [state.threads, state.projects, extras, now]);
+
+  // Open the oldest question first, until you pick a thread yourself.
+  useEffect(() => {
+    if (focusId === null && threads.length > 0) setFocusId(nextFocus(rankThreads(threads, Date.now()), null));
+  }, [threads, focusId]);
 
   // After you answer the focused thread, move on to the next one waiting.
   const lastState = useRef<{ id: string | null; state: string | null }>({ id: null, state: null });
@@ -72,13 +75,11 @@ function CommanderPage() {
     return <div className="p-6 text-sm text-muted-foreground">Loading threads…</div>;
   }
   return (
-    <Fisheye
+    <Lanes
       threads={threads}
       now={now}
-      focusId={focusId}
-      onFocus={setFocusId}
-      zoom={zoom}
-      onZoom={setZoom}
+      selectedId={focusId}
+      onSelect={setFocusId}
       renderChat={(thread) => <ThreadChat key={thread.id} threadId={thread.id} variant="compact" className="h-full" />}
     />
   );

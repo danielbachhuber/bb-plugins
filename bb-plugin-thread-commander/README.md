@@ -1,24 +1,22 @@
 # Thread Commander
 
-Every thread on one page, sorted by what needs you, with the focused thread open as a live chat you can answer.
+Every thread on one page as a lane of its goal's stops, sorted by what needs you, with the selected thread's chat beside it.
 
-![Thread Commander zoomed out to Overview: two threads waiting on you with Answer buttons, a failed review in red, an unread finished thread, three working threads as single lines, and the quiet ones folded into counts](screenshots/page--overview.png)
+![Thread Commander: two threads waiting on you at the top, each a lane of its goal's stops with the current one outlined, a failed review in red, and the oldest question open as a chat on the right](screenshots/page--lanes.png)
 
 ## Key features
 
-### Threads sorted by what needs you
+### Each thread as a lane of its goal
 
-The page puts every thread in one column, in bands: **Waiting on you** (the longest wait first), **Failed**, **Finished, unread**, **Working**, **Done recently**, and **Quiet**. Each row shows the same fields in the same places: state, project, title, goal progress, open card count, and age. Gray is the default; only threads that need you, failed, or are unread get color. The chips along the top filter to one state, and **Search threads…** filters by title or project.
+A thread with a goal from [Tokenomics](https://getbb.app/marketplace/tokenomics) shows its "Done is" entries as stops along a lane. Done stops are green with a check, the current one is outlined in the thread's color, and the stops still to do are dashed. A grouped entry shows its count, such as 4/9. When no entry is marked current, the first one not yet done stands for where the thread is. Under the lane are the thread's last line, the time left on its estimate, and how many Impromptu UI cards are open above its composer. A thread without a goal keeps its row, with its last line in place of the stops.
 
-### The focused thread open as a chat you can answer
+### Sorted by what needs you
 
-![Thread Commander at Cards zoom: the oldest question open as a chat with its goal and card count in the header, and the next waiting thread below it](screenshots/page--cards.png)
+The list is in bands: **Waiting on you** (the longest wait first), **Failed**, **Finished, unread**, **Working**, **Done recently**, and **Quiet**. Past the first three quiet threads, the rest fold behind **Show more**. The chips along the top filter to one state, and **Search threads…** matches titles, projects, and goals.
 
-The focused thread opens in place as bb's own chat, with its Impromptu UI cards above the composer, so you can reply without leaving the page. Rows near the focus show their last line; rows farther away shrink to one line, then fold into a count. A thread that needs you never folds. Click a row, or use the arrow keys, to move the focus; clicking a row at Overview also zooms to Cards. After you reply and the thread starts working, the focus moves to the next thread waiting on you. **Open ↗** opens the thread itself.
+### The selected thread open beside the list
 
-### Three zoom levels
-
-**Overview** shows one line per thread and no chat. **Cards** opens the focused chat with its neighbours as strips. **Live** gives the chat most of the page. Switch with the **−** and **+** buttons, the `-` and `=` keys, or Ctrl or Cmd with the scroll wheel, or a trackpad pinch. Each wheel gesture moves one level.
+The selected thread opens on the right as bb's own chat, under its title, goal, and stops, so you can reply without leaving the page. Click a row, or use the arrow keys or `j` and `k`, to select another. The page opens on the oldest question, and after you reply and the thread starts working, the next thread waiting on you opens. **Open ↗** opens the thread itself.
 
 ### A row under New thread
 
@@ -26,7 +24,7 @@ The focused thread opens in place as bb's own chat, with its Impromptu UI cards 
 
 ## Requirements
 
-Nothing to configure. Goal progress comes from [Tokenomics](https://getbb.app/marketplace/tokenomics), and open card counts come from [Impromptu UI](https://getbb.app/marketplace/impromptu-ui); without them the page still works and leaves those fields empty. Each refresh makes two calls to those plugins, plus one per thread on the page with open cards, and shares the result for five seconds. The plugin stores the last line of each thread's latest turn on this machine, and deletes it when the thread is deleted.
+Nothing to configure. Goals and their entries come from [Tokenomics](https://getbb.app/marketplace/tokenomics), and open card counts come from [Impromptu UI](https://getbb.app/marketplace/impromptu-ui); without them the page still works, with no stops or card counts. Each refresh makes two calls to those plugins, plus one per thread on the page with open cards, and shares the result for five seconds. A Tokenomics too old to list goal entries costs one more call, and its stops show as numbered steps. The plugin stores the last line of each thread's latest turn on this machine, and deletes it when the thread is deleted.
 
 ## Related plugins
 

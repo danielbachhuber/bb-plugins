@@ -7,8 +7,52 @@ const views = (states: Record<string, string>, ids: string[]) => ({
 });
 
 describe("gatherExtras", () => {
-  it("reads goal and cards through callRpc", async () => {
+  it("reads goal stops and cards through callRpc", async () => {
     const call = vi.fn<PluginCall>(async (pluginId, method, input) => {
+      if (method === "goal_progress")
+        return {
+          goals: [
+            {
+              threadId: "a",
+              text: "Export the widget list to CSV",
+              entries: [
+                { label: "Export built", state: "done", count: null },
+                { label: "Tests pass", state: "current", count: null },
+                { label: "Findings addressed", state: "todo", count: { done: 2, total: 9 } },
+              ],
+              left: "~2 turns left",
+              failed: false,
+            },
+            { threadId: "b", text: "Bump the storybook group", entries: [], left: null, failed: true },
+            { threadId: "archived", text: "Elsewhere", entries: [{ label: "Done", state: "todo", count: null }], left: null, failed: false },
+          ],
+        };
+      if (method === "waiting_threads") return { threadIds: ["a"] };
+      if (method === "composer_views") return views({ x: "done" }, ["x", "y", "z"]);
+      throw new Error(`${pluginId}.${method} ${JSON.stringify(input)}`);
+    });
+    const extras = await gatherExtras(call, { a: "Done." }, ["a", "b"]);
+    expect(extras.goals).toEqual({
+      a: {
+        text: "Export the widget list to CSV",
+        done: 1,
+        total: 3,
+        stops: [
+          { label: "Export built", state: "done", count: null },
+          { label: "Tests pass", state: "current", count: null },
+          { label: "Findings addressed", state: "todo", count: { done: 2, total: 9 } },
+        ],
+        left: "~2 turns left",
+      },
+    });
+    expect(extras.cards).toEqual({ a: 2 });
+    expect(extras.failed).toEqual(["b"]);
+    expect(extras.lastLines).toEqual({ a: "Done." });
+  });
+
+  it("falls back to sidebar_goals on an older Tokenomics", async () => {
+    const call = vi.fn<PluginCall>(async (pluginId, method, input) => {
+      if (method === "goal_progress") throw new Error("unknown method");
       if (method === "sidebar_goals")
         return {
           show: true,
@@ -21,16 +65,15 @@ describe("gatherExtras", () => {
       if (method === "composer_views") return views({ x: "done" }, ["x", "y", "z"]);
       throw new Error(`${pluginId}.${method} ${JSON.stringify(input)}`);
     });
-    const extras = await gatherExtras(call, { a: "Done." }, ["a", "b"]);
-    expect(extras.goals).toEqual({ a: { done: 1, total: 3, label: "1 of 3 · Tests pass" } });
-    expect(extras.cards).toEqual({ a: 2 });
+    const extras = await gatherExtras(call, {}, ["a", "b"]);
+    expect(extras.goals.a?.stops.map((stop) => stop.state)).toEqual(["done", "todo", "todo"]);
+    expect(extras.goals.a?.text).toBe("1 of 3 · Tests pass");
     expect(extras.failed).toEqual(["b"]);
-    expect(extras.lastLines).toEqual({ a: "Done." });
   });
 
   it("caps and caches lookups", async () => {
     const call = vi.fn<PluginCall>(async (_pluginId, method) => {
-      if (method === "sidebar_goals") return { show: true, goals: [] };
+      if (method === "goal_progress") return { goals: [] };
       if (method === "waiting_threads") return { threadIds: ["a", "b", "archived"] };
       return views({}, ["x"]);
     });

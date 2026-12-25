@@ -3,7 +3,12 @@
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
-const goalSchema = z.object({ done: z.number(), total: z.number(), label: z.string() });
+const stopSchema = z.object({
+  label: z.string(),
+  state: z.enum(["todo", "current", "done", "dropped"]),
+  count: z.object({ done: z.number(), total: z.number() }).nullable(),
+});
+const goalSchema = z.object({ text: z.string(), done: z.number(), total: z.number(), stops: z.array(stopSchema), left: z.string().nullable() });
 
 export const rpcContract = defineRpcContract({
   /** Goals, open card counts, failures, and last lines for every thread that has them. */

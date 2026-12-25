@@ -1,14 +1,14 @@
 ## What you get
 
-- One page with every thread in bands: waiting on you, failed, finished and unread, working, done recently, and quiet. Each row shows its state, project, title, goal progress, open cards, and age.
-- The focused thread open in place as bb's own chat, with its cards above the composer, so you answer without switching threads. After you reply, the focus moves to the next thread waiting on you.
-- Three zoom levels: Overview for one line per thread, Cards for the chat with its neighbours, and Live for the chat alone.
+- One page with every thread as a lane of its goal's "Done is" entries, from Tokenomics: done stops in green, the current one outlined in the thread's color, and the ones still to do dashed. Under each lane is the thread's last line and its count of open cards.
+- Threads in bands: waiting on you, failed, finished and unread, working, done recently, and quiet. A thread without a goal keeps its row, with its last line.
+- The selected thread open beside the list as bb's own chat, with its goal and stops above it, so you answer without switching threads. After you reply, the next thread waiting on you opens.
 - A row under New thread in bb's sidebar that opens the page.
 
 ## How it works
 
-It reads bb's thread list, goal progress from Tokenomics, and open card counts from Impromptu UI. It stores the last line of each thread's latest turn on this machine and deletes it with the thread.
+It reads bb's thread list, each open goal's entries from Tokenomics, and open card counts from Impromptu UI. It stores the last line of each thread's latest turn on this machine and deletes it with the thread.
 
 ## Requirements
 
-Nothing to configure. Tokenomics and Impromptu UI fill in goals and card counts when they are installed.
+Nothing to configure. Without Tokenomics the lanes have no stops; without Impromptu UI the rows have no card counts.
