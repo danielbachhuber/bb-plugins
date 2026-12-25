@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 import { createFakePluginHost, makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import plugin from "./server";
 
-async function start() {
+async function start({ status = "idle" }: { status?: string } = {}) {
+  const thread = { status };
   const host = createFakePluginHost({
     pluginId: "impromptu-ui",
-    sdk: { threads: { get: async () => makeThreadResponse({ id: "thr_a" }), send: async () => ({}) } } as never,
+    sdk: { threads: { get: async () => makeThreadResponse({ id: "thr_a", status: thread.status } as never), send: async () => ({}) } } as never,
   });
   await plugin(host.bb);
   const cli = (...argv: string[]) => host.harness.behavior.runCli(argv, { threadId: "thr_a" } as never);
@@ -17,7 +18,8 @@ async function start() {
   const rpc = (method: string, input: unknown) => host.harness.behavior.callRpc(method, input as never) as Promise<any>;
   const idle = () =>
     host.harness.behavior.emitThreadEvent("thread.idle", { thread: makeThreadResponse({ id: "thr_a" }), lastAssistantText: null } as never);
-  return { cli, views, rpc, idle };
+  const setStatus = (status: string) => (thread.status = status);
+  return { cli, views, rpc, idle, setStatus };
 }
 
 function viewFile(view: object): string {
@@ -182,8 +184,8 @@ describe("reopening an archived view", () => {
   const shown = async (rpc: (method: string, input: unknown) => Promise<any>) =>
     ((await rpc("composer_views", { threadId: "thr_a" })).views as Array<{ key: string }>).map((view) => view.key);
 
-  it("brings back a view the user archived with an open question when the turn ends", async () => {
-    const { cli, rpc, idle } = await start();
+  it("brings back a view the user archived mid-turn with an open question when the turn ends", async () => {
+    const { cli, rpc, idle } = await start({ status: "active" });
     const { stdout } = await publishQuestion(cli, "next");
     const viewId = Number(/view (\d+)/.exec(stdout)![1]);
     await rpc("view_hide", { viewId, hidden: true, threadId: "thr_a" });
@@ -191,6 +193,31 @@ describe("reopening an archived view", () => {
     expect((await publishQuestion(cli, "other")).stdout).toMatch(/Archived by the user: "next" \(next\) with 1 open item\. It comes back above the composer when this turn ends\./);
     await idle();
     expect(await shown(rpc)).toEqual(["other", "next"]);
+  });
+
+  it("leaves a view the user archived while the thread was idle", async () => {
+    const { cli, rpc, idle } = await start();
+    const { stdout } = await publishQuestion(cli, "next");
+    const viewId = Number(/view (\d+)/.exec(stdout)![1]);
+    await rpc("view_hide", { viewId, hidden: true, threadId: "thr_a" });
+    expect((await publishQuestion(cli, "other")).stdout).toMatch(/Archived by the user, so not above the composer: "next" \(next\) with 1 open item\./);
+    await idle();
+    await idle();
+    expect(await shown(rpc)).toEqual(["other"]);
+  });
+
+  it("brings a view back only at the end of the turn it was archived in", async () => {
+    const { cli, rpc, idle, setStatus } = await start({ status: "active" });
+    const { stdout } = await publishQuestion(cli, "next");
+    const viewId = Number(/view (\d+)/.exec(stdout)![1]);
+    await rpc("view_hide", { viewId, hidden: true, threadId: "thr_a" });
+    setStatus("idle");
+    await idle();
+    expect(await shown(rpc)).toEqual(["next"]);
+    await rpc("view_hide", { viewId, hidden: true, threadId: "thr_a" });
+    setStatus("active");
+    await idle();
+    expect(await shown(rpc)).toEqual([]);
   });
 
   it("leaves a view the agent hid, and one with nothing open", async () => {

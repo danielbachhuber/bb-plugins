@@ -126,11 +126,15 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
 
-  // A view the user archived with a question still open comes back when the
-  // thread's turn ends, so the agent's closing message never points at
-  // something hidden. One the agent hid stays hidden.
+  // A view the user archived mid-turn with a question still open comes back
+  // when that turn ends, so the agent's closing message never points at
+  // something hidden. One archived while the thread was idle stays hidden:
+  // the user had read the turn and put it away. One the agent hid stays
+  // hidden too. Held in memory, so a restart leaves archived views hidden.
+  const reopenAtTurnEnd = new Set<number>();
   bb.events.on("thread.idle", ({ thread }) => {
     for (const stored of store.forThread(thread.id)) {
+      if (!reopenAtTurnEnd.delete(stored.id)) continue;
       if (stored.hiddenAt === null || stored.hiddenBy !== "user" || openItemCount(stored) === 0) continue;
       store.setHidden(stored.id, false, now());
       changed(stored);
@@ -141,6 +145,16 @@ export default async function plugin(bb: BbPluginApi) {
       bb.realtime.publish(CHANGED, { threadId: thread.id, viewId: stored.id });
     }
   });
+
+  /** Whether the thread is in a turn. Unknown counts as not, so the view stays where the user put it. */
+  async function turnRunning(threadId: string): Promise<boolean> {
+    try {
+      const { status } = await bb.sdk.threads.get({ threadId });
+      return status === "starting" || status === "active" || status === "stopping";
+    } catch {
+      return false;
+    }
+  }
 
   /** projects.list leaves out the personal project; the sidebar bootstrap has it. */
   async function personalProjectId(): Promise<string | null> {
@@ -475,7 +489,7 @@ export default async function plugin(bb: BbPluginApi) {
       }
       return { threads };
     },
-    view_hide: ({ viewId, hidden, threadId }) => {
+    view_hide: async ({ viewId, hidden, threadId }) => {
       const stored = requireView(viewId);
       if (threadId !== undefined && threadId !== stored.threadId) {
         // Hidden only from above that thread; the thread that published it keeps it.
@@ -483,6 +497,8 @@ export default async function plugin(bb: BbPluginApi) {
         bb.realtime.publish(CHANGED, { threadId, viewId });
         return viewFor(stored, threadId);
       }
+      reopenAtTurnEnd.delete(viewId);
+      if (hidden && (await turnRunning(stored.threadId))) reopenAtTurnEnd.add(viewId);
       const updated = store.setHidden(viewId, hidden, now(), "user")!;
       changed(stored);
       return updated;
@@ -692,9 +708,11 @@ export default async function plugin(bb: BbPluginApi) {
               if (other.hiddenAt === null || open === 0 || replaces.includes(other.key)) return [];
               const items = `"${other.view.title}" (${other.key}) with ${open} open item${open === 1 ? "" : "s"}.`;
               return [
-                other.hiddenBy === "user"
-                  ? `Archived by the user: ${items} It comes back above the composer when this turn ends.`
-                  : `Hidden, so not above the composer: ${items}`,
+                other.hiddenBy !== "user"
+                  ? `Hidden, so not above the composer: ${items}`
+                  : reopenAtTurnEnd.has(other.id)
+                    ? `Archived by the user: ${items} It comes back above the composer when this turn ends.`
+                    : `Archived by the user, so not above the composer: ${items}`,
               ];
             });
             return {
@@ -743,7 +761,7 @@ export default async function plugin(bb: BbPluginApi) {
               stored.hiddenAt === null
                 ? []
                 : [
-                    stored.hiddenBy === "user" && openItemCount(stored) > 0
+                    stored.hiddenBy === "user" && openItemCount(stored) > 0 && reopenAtTurnEnd.has(stored.id)
                       ? `Archived by the user at ${stored.hiddenAt}: not above the composer until this turn ends, when it comes back because it has open items.`
                       : `Hidden: not above the composer since ${stored.hiddenAt}. Publish under key "${key}" again to show it.`,
                   ];
