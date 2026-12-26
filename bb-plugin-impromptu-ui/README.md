@@ -65,7 +65,7 @@ When you archive a view that still has an open question while the agent is worki
 A card stays above the composer until you answer or dismiss it, so a question you answered in chat, or an earlier round of options, would otherwise wait there for hours. The agent dismisses those cards itself:
 
 - `bb impromptu-ui dismiss <id> --reason "<why>"` closes a card that no longer needs you, such as one you answered in chat, one a later round replaced, or one the agent's own work made moot. `--key <name> --all` closes every open card in a view. The card shows "Dismissed:" and the reason in place of its buttons, with **Restore** to ask it again, and it leaves the composer with the other answered cards. `state` reports it as dismissed by the agent, with the reason.
-- Every `publish` lists the cards still open in the thread's other views, each with its `dismiss` command, and tells the agent to dismiss the ones that are settled.
+- Every `publish` lists the cards still open in the thread's other views, each with its `dismiss` command, and tells the agent to dismiss the ones that are settled. Its first line gives the count, so an agent that reads only that line, as with `| head -1`, still sees it.
 - Publishing with `--replaces <key>` hides each named view once the new one is up, and dismisses its open cards with "Replaced by" and the new view's title. A key the thread has no view under stops the publish.
 - A card in another view still above the composer that the new view asks again, under the same title, is dismissed with "Asked again in" and the new view's title.
 

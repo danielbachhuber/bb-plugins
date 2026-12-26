@@ -143,6 +143,22 @@ describe("replacing an earlier question", () => {
     expect(stdout).toMatch(/Leave the ones still waiting on the user/);
   });
 
+  it("counts the other views' open cards on the first line, for an agent that reads only that", async () => {
+    const { cli } = await start();
+    await publish(cli, "rules", "Shade late weeks?");
+    await publish(cli, "round-4", "Pick a version?");
+    const [first] = (await publish(cli, "name", "What should the page be called?")).stdout.split("\n");
+    expect(first).toMatch(/^Published "name" .* 2 cards in other views are still open above the composer: dismiss the settled ones/);
+    const [one] = (await publish(cli, "solo", "Ship it?", "--replaces", "name", "--replaces", "round-4")).stdout.split("\n");
+    expect(one).toMatch(/1 card in another view is still open/);
+  });
+
+  it("leaves the first line alone when nothing else is open", async () => {
+    const { cli } = await start();
+    const [first] = (await publish(cli, "only", "Go?")).stdout.split("\n");
+    expect(first).not.toMatch(/still open/);
+  });
+
   it("dismisses an open card that the new view asks again under the same title", async () => {
     const { cli, rpc } = await start();
     await publish(cli, "round-4", "Pick a version?");

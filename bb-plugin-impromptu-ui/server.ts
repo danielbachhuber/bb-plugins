@@ -724,12 +724,22 @@ export default async function plugin(bb: BbPluginApi) {
             // item they already answered keeps that answer when it comes back.
             const asks = view.sections.reduce((sum, section) => sum + section.items.filter((item) => !isQuiet(view, item)).length, 0);
             const open = openItemCount(stored);
+            // Agents often read only the first line (`| head -1`), so the
+            // count of cards still open in the thread's other views goes on it.
+            const otherOpen = store
+              .forThread(threadId)
+              .filter((other) => other.key !== key && other.hiddenAt === null)
+              .reduce((sum, other) => sum + openItemCount(other), 0);
+            const otherNote =
+              otherOpen === 0
+                ? ""
+                : ` ${otherOpen} card${otherOpen === 1 ? " in another view is" : "s in other views are"} still open above the composer: dismiss the settled ones (listed below, or run \`bb impromptu-ui state --key <key>\`).`;
             const headline =
-              asks === 0
+              (asks === 0
                 ? `Published "${view.title}" (${count} items) as view ${stored.id}. It is above this thread's composer.`
                 : open === 0
                   ? `Published "${view.title}" (${count} items, 0 open) as view ${stored.id}. Nothing is open above this thread's composer: every item is already answered, dismissed, or complete.`
-                  : `Published "${view.title}" (${count} items, ${open} open) as view ${stored.id}. It is above this thread's composer.`;
+                  : `Published "${view.title}" (${count} items, ${open} open) as view ${stored.id}. It is above this thread's composer.`) + otherNote;
             // An earlier question the agent asked again under a new key, or
             // that the user answered in chat or its work made moot, stays above
             // the composer until it is dismissed, so name each one with the
