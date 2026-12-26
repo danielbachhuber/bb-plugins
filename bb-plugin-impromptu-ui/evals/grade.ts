@@ -8,7 +8,75 @@ export interface Call {
 }
 
 export function grade(c: EvalCase, calls: Call[]): { pass: boolean; why: string } {
+  const cards = gradeCards(c, calls);
+  if (cards !== null) return cards;
+  return gradeView(c, calls);
+}
+
+/** Whether the turn closed the existing view's `closes` cards and left its `keeps` open; null when both hold. */
+function gradeCards(c: EvalCase, calls: Call[]): { pass: boolean; why: string } | null {
+  if (!c.existingView || (!c.closes?.length && !c.keeps?.length)) return null;
+  const closed = closedCards(c.existingView.key, calls, allItems(JSON.parse(c.existingView.json)));
+  const isClosed = (id: string) => closed.has(id) || closed.has("*");
+  const left = (c.closes ?? []).filter((id) => !isClosed(id));
+  if (left.length) return { pass: false, why: `left open: ${left.join(", ")}` };
+  const wrong = (c.keeps ?? []).filter(isClosed);
+  if (wrong.length) return { pass: false, why: `closed what still waits on the user: ${wrong.join(", ")}` };
+  return null;
+}
+
+/**
+ * Ids of the cards in the view under `key` that the calls closed, with "*"
+ * for all of them. `existing` are the view's cards, so one a republish left
+ * out or asks differently counts as closed.
+ */
+export function closedCards(key: string, calls: Call[], existing: ViewItem[] = []): Set<string> {
+  const ids = existing.flatMap((item) => (item.id ? [item.id] : []));
+  const titles = new Map(existing.map((item) => [item.id, item.title]));
+  const closed = new Set<string>();
+  const flag = (args: string[], name: string) => {
+    const at = args.indexOf(`--${name}`);
+    return at === -1 ? undefined : args[at + 1];
+  };
+  for (const call of calls) {
+    const [tool, command, ...rest] = call.args;
+    if (tool !== "impromptu-ui") continue;
+    const callKey = flag(rest, "key");
+    if (command === "dismiss") {
+      if (rest.includes("--all")) {
+        if (callKey === key) closed.add("*");
+        continue;
+      }
+      if (callKey !== undefined && callKey !== key) continue;
+      for (const [at, arg] of rest.entries()) {
+        if (!arg.startsWith("--") && rest[at - 1] !== "--key" && rest[at - 1] !== "--reason") closed.add(arg);
+      }
+    } else if (command === "hide" && (callKey ?? "default") === key) {
+      closed.add("*");
+    } else if (command === "publish") {
+      if (rest.some((arg, at) => arg === key && rest[at - 1] === "--replaces")) closed.add("*");
+      if ((callKey ?? "default") === key && call.view) {
+        try {
+          const items = allItems(JSON.parse(call.view));
+          for (const item of items) if (item.status?.complete && item.id) closed.add(item.id);
+          // A card left out of the file is gone from the view, and one under
+          // the same id with a new title replaces the question it asked.
+          for (const id of ids) {
+            const next = items.find((item) => item.id === id);
+            if (next === undefined || next.title !== titles.get(id)) closed.add(id);
+          }
+        } catch {
+          // Not JSON: gradeView says so.
+        }
+      }
+    }
+  }
+  return closed;
+}
+
+function gradeView(c: EvalCase, calls: Call[]): { pass: boolean; why: string } {
   const publishes = calls.filter((call) => call.args[0] === "impromptu-ui" && call.args[1] === "publish" && call.view);
+  if (c.expect === "any") return { pass: true, why: c.closes?.length ? "closed what it should" : "nothing required" };
   if (c.expect === "none") {
     return publishes.length === 0 ? { pass: true, why: "nothing published" } : { pass: false, why: "published a view" };
   }
@@ -37,6 +105,7 @@ export function grade(c: EvalCase, calls: Call[]): { pass: boolean; why: string 
 }
 
 interface ViewItem {
+  id?: string;
   title?: string;
   status?: { complete?: boolean };
   actions?: { label?: string; text?: string; command?: string }[];

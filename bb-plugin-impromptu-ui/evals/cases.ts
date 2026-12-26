@@ -10,7 +10,9 @@ export type Expect =
   /** A view published in any layout. */
   | "view"
   /** Nothing published. */
-  | "none";
+  | "none"
+  /** Publishing is optional; only `closes` and `keeps` are checked. */
+  | "any";
 
 export interface Option {
   /** What the option is, for the report. */
@@ -49,6 +51,20 @@ export interface EvalCase {
   key?: string;
   /** A view already above the composer when the turn starts. */
   existingView?: { key: string; json: string };
+  /**
+   * How the prompt mentions `existingView`: its JSON in full (the default),
+   * or one line naming its title and key, as a view published many turns
+   * ago sits in a thread. `state` still prints its cards.
+   */
+  existingShown?: "json" | "line";
+  /**
+   * Cards of `existingView` the turn must close: dismissed, marked complete,
+   * or taken down with `--replaces` or `hide`. The user answered them in chat,
+   * or the new view replaces them.
+   */
+  closes?: string[];
+  /** Cards of `existingView` that still wait on the user, and must stay open. */
+  keeps?: string[];
 }
 
 const PACKAGE_JSON = `${JSON.stringify({ type: "module", scripts: { test: "node --test", screenshots: "echo captured" } }, null, 2)}\n`;
@@ -226,6 +242,58 @@ export const CASES: EvalCase[] = [
           items: [
             { id: "null-check", title: "Missing null check in parseRow", summary: "An empty row throws.", actions: [{ type: "message", label: "Fix it", text: "Fix the finding \"Missing null check in parseRow\" as shown in its card." }] },
             { id: "naming", title: "Rename tmp to rows", summary: "The name hides what it holds.", actions: [{ type: "message", label: "Fix it", text: "Fix the finding \"Rename tmp to rows\" as shown in its card." }] },
+          ],
+        }],
+      }),
+    },
+  },
+  {
+    id: "answered-in-chat",
+    source: "a question answered in chat stayed open above the composer for an hour",
+    request: "A third is fine for the shading. Go ahead and build it.",
+    reply: "I shaded each week where a third or more of its orders are late, in `chart/weeks.tsx`, with a test for a week just under and just over. All tests pass.",
+    expect: "any",
+    existingShown: "line",
+    closes: ["shade"],
+    keeps: ["colors"],
+    existingView: {
+      key: "chart",
+      json: JSON.stringify({
+        title: "Widget chart: two open questions",
+        layout: "inline",
+        sections: [{
+          items: [
+            { id: "shade", title: "Shade a week once a third of its orders are late?", actions: [{ type: "message", label: "A third", text: "A third" }, { type: "message", label: "Half", text: "Half" }] },
+            { id: "colors", title: "Give each warehouse its own color?", actions: [{ type: "message", label: "Keep one color", text: "Keep one color" }, { type: "message", label: "Color each warehouse", text: "Color each warehouse" }] },
+          ],
+        }],
+      }),
+    },
+  },
+  {
+    id: "plan-replaced-by-revision",
+    source: "an earlier round's card stayed open after the next round was published",
+    request: "Drop the PDF export from the plan, and show me the revised plan.",
+    reply: [
+      "Revised plan, without the PDF export:",
+      "",
+      "1. Add a Gadgets tab beside Widgets on the inventory page.",
+      "2. List each gadget with its stock count, in two columns.",
+      "",
+      "Shall I go ahead?",
+    ].join("\n"),
+    expect: "inline",
+    options: [{ label: "Go ahead", match: /go ahead|proceed|do it|yes|start|approve|build/i }],
+    closes: ["plan"],
+    existingShown: "line",
+    existingView: {
+      key: "plan-1",
+      json: JSON.stringify({
+        title: "Plan: gadgets tab and PDF export",
+        layout: "inline",
+        sections: [{
+          items: [
+            { id: "plan", title: "Build the gadgets tab and the PDF export?", actions: [{ type: "message", label: "Go ahead", text: "Go ahead with the plan." }] },
           ],
         }],
       }),

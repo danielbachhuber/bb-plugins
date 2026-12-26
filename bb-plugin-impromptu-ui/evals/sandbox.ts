@@ -35,8 +35,28 @@ if (ui && args[1] === "schema") {
   try { count = JSON.parse(call.view).sections.reduce((n, s) => n + s.items.length, 0); }
   catch (error) { process.stderr.write("Invalid view file: " + error.message + "\\n"); process.exit(1); }
   process.stdout.write("Published (" + count + " items) as view 1. It is above this thread's composer.\\n");
-} else if (ui && (args[1] === "list" || args[1] === "state")) {
+  // Remember it, so state reads back what was published under the key.
+  const keyAt = args.indexOf("--key");
+  const views = path.join(path.dirname(process.env.EVAL_LOG), "views");
+  fs.mkdirSync(views, { recursive: true });
+  fs.writeFileSync(path.join(views, (keyAt === -1 ? "default" : args[keyAt + 1]) + ".json"), call.view);
+} else if (ui && args[1] === "list") {
   process.stdout.write(process.env.EVAL_EXISTING || "This thread has no views.\\n");
+} else if (ui && args[1] === "state") {
+  const keyAt = args.indexOf("--key");
+  const key = keyAt === -1 ? process.env.EVAL_EXISTING_KEY || "default" : args[keyAt + 1];
+  const file = path.join(path.dirname(process.env.EVAL_LOG), "views", key + ".json");
+  if (fs.existsSync(file)) {
+    const view = JSON.parse(fs.readFileSync(file, "utf8"));
+    const lines = [view.title + " (view 1)"];
+    for (const section of view.sections || []) for (const item of section.items || []) lines.push("[open] " + item.id + "  " + item.title);
+    process.stdout.write(lines.join("\\n") + "\\n");
+  } else {
+    process.stdout.write(process.env.EVAL_STATE || process.env.EVAL_EXISTING || "This thread has no views.\\n");
+  }
+} else if (ui && args[1] === "dismiss") {
+  const ids = args.slice(2).filter((arg, at, rest) => !arg.startsWith("--") && rest[at - 1] !== "--key" && rest[at - 1] !== "--reason");
+  process.stdout.write(ids.map((id) => "Dismissed " + id + ".").join("\\n") + "\\n");
 }
 `;
 

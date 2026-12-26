@@ -71,7 +71,12 @@ function parseArgs(argv: string[]): Options {
 function prompt(c: EvalCase): string {
   if (c.files) return c.request;
   const lines = [c.request, "", "---", ""];
-  if (c.existingView) {
+  if (c.existingView && c.existingShown === "line") {
+    lines.push(
+      `Earlier in this thread you published the view "${JSON.parse(c.existingView.json).title}" under the key "${c.existingView.key}". It is still above the composer.`,
+      "",
+    );
+  } else if (c.existingView) {
     lines.push(
       `A view you published earlier is above the composer under the key "${c.existingView.key}":`,
       "",
@@ -129,6 +134,16 @@ function runSample(c: EvalCase, options: Options, bbOutput: string): Promise<Sam
   const { bin, log } = installStub(dir);
 
   const existing = c.existingView ? `${c.existingView.key}: ${JSON.parse(c.existingView.json).title}\n` : "";
+  // What `state` prints for the existing view: each card's id, so the agent can name one.
+  const existingState = c.existingView
+    ? [
+        `${JSON.parse(c.existingView.json).title} (view 1)`,
+        ...(JSON.parse(c.existingView.json).sections as { items: { id: string; title: string }[] }[]).flatMap((section) =>
+          section.items.map((item) => `[open] ${item.id}  ${item.title}`),
+        ),
+        "",
+      ].join("\n")
+    : "";
   const args = [
     "-p",
     prompt(c),
@@ -159,6 +174,8 @@ function runSample(c: EvalCase, options: Options, bbOutput: string): Promise<Sam
         EVAL_LOG: log,
         EVAL_BB_OUTPUT: bbOutput,
         EVAL_EXISTING: existing,
+        EVAL_STATE: existingState,
+        EVAL_EXISTING_KEY: c.existingView?.key ?? "",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
