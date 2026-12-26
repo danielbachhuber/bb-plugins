@@ -2,14 +2,14 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { composerView, planClear } from "./clear.js";
 import { parseView } from "./schema.js";
-import { MIGRATIONS, createStore } from "./store.js";
+import { LATER_MIGRATIONS, MIGRATIONS, createStore } from "./store.js";
 
 const AT = "2026-11-01T00:00:00.000Z";
 const message = (label: string) => ({ type: "message", label, text: label });
 
 function setup(view: object) {
   const db = new Database(":memory:");
-  for (const statement of MIGRATIONS) db.exec(statement);
+  for (const statement of [...MIGRATIONS, ...LATER_MIGRATIONS]) db.exec(statement);
   const store = createStore(db);
   const stored = store.publish("thr_a", "default", parseView(JSON.stringify(view)), null, AT);
   return { store, id: stored.id };

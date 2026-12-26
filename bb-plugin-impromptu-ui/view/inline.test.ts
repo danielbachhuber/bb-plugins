@@ -4,12 +4,12 @@ import { startsCollapsed } from "./banner.js";
 import { inlineTwoView, inlineView } from "./fixtures.js";
 import { INLINE_REPLY_LABEL, answerText, inlineProgress, inlineReplyMessage } from "./inline.js";
 import { parseView, readView } from "./schema.js";
-import { MIGRATIONS, createStore, describeItems } from "./store.js";
+import { LATER_MIGRATIONS, MIGRATIONS, createStore, describeItems } from "./store.js";
 import { firstOpenItem } from "./view-panel.js";
 
 function store() {
   const db = new Database(":memory:");
-  for (const statement of MIGRATIONS) db.exec(statement);
+  for (const statement of [...MIGRATIONS, ...LATER_MIGRATIONS]) db.exec(statement);
   return createStore(db);
 }
 
@@ -96,6 +96,19 @@ describe("inline view state", () => {
     const both = s.setItem(view.id, "publish", { state: "done", result: { label: "Later", at: "t" } }, "t")!;
     expect(inlineProgress(both)).toBe("answered");
     expect(inlineProgress(s.publish("thr_2", "default", inlineView, "/tmp", "t"))).toBe("1 question");
+  });
+
+  it("counts a question the agent dismissed as handled, and keeps its reason", () => {
+    const s = store();
+    const view = s.publish("thr_1", "default", inlineTwoView, "/tmp", "t");
+    const dismissal = { by: "agent" as const, reason: "Answered in chat", at: "t" };
+    const one = s.setItem(view.id, "publish", { state: "dismissed", result: null, dismissal }, "t")!;
+    expect(inlineProgress(one)).toBe("1 of 2 open");
+    expect(one.items.publish?.dismissal).toEqual(dismissal);
+    const both = s.setItem(view.id, "commit", { state: "done", result: { label: "Not yet", at: "t" } }, "t")!;
+    expect(inlineProgress(both)).toBe("all handled");
+    // Restoring it drops the reason with the dismissal.
+    expect(s.setItem(view.id, "publish", { state: "open", result: null }, "t")!.items.publish?.dismissal).toBeUndefined();
   });
 
   it("stays open once answered, so the green answer shows", () => {

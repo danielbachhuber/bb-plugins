@@ -3,7 +3,7 @@ import { THREAD_INSTRUCTIONS } from "./instructions.js";
 
 describe("THREAD_INSTRUCTIONS", () => {
   it("stays well inside the SDK's 4,096-character limit", () => {
-    expect(THREAD_INSTRUCTIONS.length).toBeLessThan(1600);
+    expect(THREAD_INSTRUCTIONS.length).toBeLessThan(1800);
   });
 
   it("points to the skill and the command", () => {

@@ -33,6 +33,7 @@ const storedViewSchema = z.object({
       state: z.enum(["open", "done", "dismissed"]),
       result: resultSchema.nullable(),
       related: z.record(z.string(), resultSchema).optional(),
+      dismissal: z.object({ by: z.literal("agent"), reason: z.string(), at: z.string() }).optional(),
       updatedAt: z.string().optional(),
     }),
   ),

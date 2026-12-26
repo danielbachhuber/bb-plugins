@@ -135,12 +135,25 @@ describe("replacing an earlier question", () => {
   const shown = async (rpc: (method: string, input: unknown) => Promise<any>) =>
     ((await rpc("composer_views", { threadId: "thr_a" })).views as Array<{ key: string }>).map((view) => view.key);
 
-  it("names the other views still above the composer with open items", async () => {
+  it("names each open card in the other views, with the command that dismisses it", async () => {
     const { cli } = await start();
     await publish(cli, "step", "Commit the fix?");
-    const { stdout } = await publish(cli, "fix-1", "Commit the fix?");
-    expect(stdout).toMatch(/Still above the composer: "step" \(step\) with 1 open item: "Commit the fix\?"\./);
-    expect(stdout).toMatch(/--replaces <key>/);
+    const { stdout } = await publish(cli, "fix-1", "Push the branch?");
+    expect(stdout).toMatch(/Still open above the composer in "step" \(step\):\n  q  "Commit the fix\?"\n  Settled\? bb impromptu-ui dismiss q --key step --reason "<why>"/);
+    expect(stdout).toMatch(/Leave the ones still waiting on the user/);
+  });
+
+  it("dismisses an open card that the new view asks again under the same title", async () => {
+    const { cli, rpc } = await start();
+    await publish(cli, "round-4", "Pick a version?");
+    const { stdout } = await publish(cli, "round-5", "pick a version");
+    expect(stdout).toMatch(/Dismissed q in "round-4" \(round-4\): this view asks it again\./);
+    expect(stdout).not.toMatch(/Still open/);
+    const state = await cli("state", "--key", "round-4");
+    expect(state.stdout).toMatch(/\[dismissed\] q  Pick a version\?  \(dismissed by you: Asked again in "round-5"\)/);
+    // Its view has nothing open, so it leaves with the answered cards; the new one stays.
+    const views = (await rpc("composer_views", { threadId: "thr_a" })).views as Array<{ key: string; items: Record<string, any> }>;
+    expect(views.find((view) => view.key === "round-4")?.items.q.dismissal.reason).toBe('Asked again in "round-5"');
   });
 
   it("says nothing about a view whose items are answered, or the view being republished", async () => {
@@ -149,7 +162,7 @@ describe("replacing an earlier question", () => {
     await rpc("item_dismiss", { viewId: Number(/view (\d+)/.exec(first)![1]), itemId: "q", dismissed: true });
     await publish(cli, "next", "Next?");
     const { stdout } = await publish(cli, "next", "Next, revised?");
-    expect(stdout).not.toMatch(/Still above/);
+    expect(stdout).not.toMatch(/Still open/);
   });
 
   it("hides the views --replaces names once the new view is published", async () => {
@@ -157,8 +170,9 @@ describe("replacing an earlier question", () => {
     await publish(cli, "step", "Commit?");
     await publish(cli, "other", "Push?");
     const { stdout } = await publish(cli, "fix-1", "Commit?", "--replaces", "step", "--replaces", "other");
-    expect(stdout).toMatch(/Replaced "step" \(step\)/);
-    expect(stdout).not.toMatch(/Still above|Hidden/);
+    expect(stdout).toMatch(/Replaced "step" \(step\): it is no longer above the composer\. Its 1 open card is dismissed\./);
+    expect(stdout).not.toMatch(/Still open|Hidden/);
+    expect((await cli("state", "--key", "other")).stdout).toMatch(/\[dismissed\] q  Push\?  \(dismissed by you: Replaced by "fix-1"\)/);
     expect(await shown(rpc)).toEqual(["fix-1"]);
     // Hidden by the agent, so the end of the turn does not bring it back.
     await idle();
@@ -174,6 +188,61 @@ describe("replacing an earlier question", () => {
     const self = await publish(cli, "step", "Commit?", "--replaces", "step");
     expect(self.exitCode).toBe(1);
     expect(await shown(rpc)).toEqual(["step"]);
+  });
+});
+
+describe("bb impromptu-ui dismiss", () => {
+  const question = (id: string, title: string) => ({ id, title, actions: [answer("Yes"), answer("No")] });
+  const publish = (cli: (...argv: string[]) => Promise<any>, key: string, ...items: object[]) =>
+    cli("publish", "--file", viewFile({ title: key, layout: "inline", sections: [{ items }] }), "--key", key);
+
+  it("dismisses cards by id with a reason the card and state show, and Restore reopens them", async () => {
+    const { cli, rpc } = await start();
+    const { stdout: published } = await publish(cli, "rules", question("shade", "Shade late weeks?"), question("color", "Color each warehouse?"));
+    const result = await cli("dismiss", "shade", "--reason", "Answered in chat");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toMatch(/Dismissed shade in "rules" \(rules\)\./);
+    expect(result.stdout).toMatch(/shows "Answered in chat" and has Restore/);
+    const state = await cli("state", "--key", "rules");
+    expect(state.stdout).toMatch(/\[dismissed\] shade  Shade late weeks\?  \(dismissed by you: Answered in chat\)/);
+    expect(state.stdout).toMatch(/\[open\] color/);
+    // The user's Restore clears the agent's reason with the dismissal.
+    const viewId = Number(/view (\d+)/.exec(published)![1]);
+    const restored = await rpc("item_dismiss", { viewId, itemId: "shade", dismissed: false });
+    expect(restored.items.shade.state).toBe("open");
+    expect(restored.items.shade.dismissal).toBeUndefined();
+  });
+
+  it("dismisses every open card in a view with --all, leaving answered ones", async () => {
+    const { cli, rpc } = await start();
+    const { stdout: published } = await publish(cli, "round-4", question("a", "A?"), question("b", "B?"));
+    await rpc("action_run", { viewId: Number(/view (\d+)/.exec(published)![1]), itemId: "a", index: 0 });
+    const result = await cli("dismiss", "--key", "round-4", "--all", "--reason", "Replaced by round 5");
+    expect(result.stdout).toMatch(/Dismissed b in "round-4"/);
+    expect(result.stdout).not.toMatch(/ a in/);
+    expect((await cli("dismiss", "--key", "round-4", "--all", "--reason", "Again")).stdout).toMatch(/has no open cards/);
+  });
+
+  it("needs a reason, and says which ids it could not find or would not close", async () => {
+    const { cli, rpc } = await start();
+    const { stdout: published } = await publish(cli, "one", question("q", "Go?"), question("done", "Ship?"));
+    await rpc("action_run", { viewId: Number(/view (\d+)/.exec(published)![1]), itemId: "done", index: 0 });
+    expect((await cli("dismiss", "q")).stderr).toMatch(/Give --reason/);
+    const result = await cli("dismiss", "q", "done", "nope", "--reason", "Moot");
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toMatch(/Dismissed q/);
+    expect(result.stdout).toMatch(/done in "one" \(one\): already answered with "Yes", so left as is\./);
+    expect(result.stdout).toMatch(/nope: no card with that id/);
+  });
+
+  it("asks for --key when an id is in more than one view", async () => {
+    const { cli } = await start();
+    await publish(cli, "one", question("q", "Go?"));
+    await publish(cli, "two", question("q", "Stop?"));
+    const result = await cli("dismiss", "q", "--reason", "Moot");
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/q is in 2 views \(.*\)\. Name one with --key\./);
+    expect((await cli("dismiss", "q", "--key", "one", "--reason", "Moot")).stdout).toMatch(/Dismissed q in "one"/);
   });
 });
 

@@ -311,6 +311,16 @@ function Banner() {
   // An inline view's answers run from here, with no side panel.
   const replace = useCallback((updated: StoredView) => setViews((current) => current.map((stored) => (stored.id === updated.id ? updated : stored))), []);
   const { busyItem, setBusyItem, run } = useRunAction(replace);
+  const restore = useCallback(
+    (stored: StoredView, item: Item) => {
+      setBusyItem(item.id);
+      rpc
+        .call("item_dismiss", { viewId: stored.id, itemId: item.id, dismissed: false })
+        .then(replace, fail)
+        .finally(() => setBusyItem(null));
+    },
+    [rpc, fail, replace, setBusyItem],
+  );
   const reply = useCallback(
     (stored: StoredView, item: Item, text: string) => {
       setBusyItem(item.id);
@@ -423,6 +433,7 @@ function Banner() {
             busyItem={stored.view.layout === "inline" ? busyItem : null}
             onAnswer={(item, index) => run(stored, item, index)}
             onReply={(item, text) => reply(stored, item, text)}
+            onRestore={(item) => restore(stored, item)}
             focusedItem={
               stored.id !== focusedView
                 ? null

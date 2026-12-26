@@ -8,11 +8,11 @@
 
 ## How it works
 
-Impromptu UI gives your agent a toolkit for generating interfaces on the fly. A skill publishes its results as numbered rows above the composer. Click one to open its card in the side panel, with its details, any diff, a draft you can edit, and the buttons that act on it. The agent reads back what you did. Cards you answered leave the composer 10 minutes later, a question the agent asked again replaces the earlier one, and a view you archive mid-turn with a question still open comes back when that turn ends. Views are stored in the plugin's own database on this machine. A view is deleted 30 days after its threads are archived.
+Impromptu UI gives your agent a toolkit for generating interfaces on the fly. A skill publishes its results as numbered rows above the composer. Click one to open its card in the side panel, with its details, any diff, a draft you can edit, and the buttons that act on it. The agent reads back what you did. Cards you answered leave the composer 10 minutes later. The agent dismisses a card you answered in chat or that a later round replaced, and the card says why, and a view you archive mid-turn with a question still open comes back when that turn ends. Views are stored in the plugin's own database on this machine. A view is deleted 30 days after its threads are archived.
 
 ## For agents
 
-Agents get the `impromptu-ui` skill and the `bb impromptu-ui` command: `publish`, `state`, `hide`, `clear-resolved`, `list`, `pin`, `unpin`, `pins`, and `schema`, which prints everything a view can hold. Type `/impromptu-ui-refresh-cards` to take the cards you have already handled out of a thread's views. Every thread is also told to build a view whenever the user would otherwise reply to act on its output, so an agent can make one for whatever task it is on without a skill asking it to. The `fix-impromptu-ui` skill finds where a view should have appeared, in this thread or recent ones, and proposes each fix as a card: an edit to a skill or the guide, or an anonymized issue.
+Agents get the `impromptu-ui` skill and the `bb impromptu-ui` command: `publish`, `state`, `hide`, `dismiss`, `clear-resolved`, `list`, `pin`, `unpin`, `pins`, and `schema`, which prints everything a view can hold. Type `/impromptu-ui-refresh-cards` to take the cards you have already handled out of a thread's views. Every thread is also told to build a view whenever the user would otherwise reply to act on its output, so an agent can make one for whatever task it is on without a skill asking it to. The `fix-impromptu-ui` skill finds where a view should have appeared, in this thread or recent ones, and proposes each fix as a card: an edit to a skill or the guide, or an anonymized issue.
 
 ## Requirements
 

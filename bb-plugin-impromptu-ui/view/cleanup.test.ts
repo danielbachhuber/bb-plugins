@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { DAY_MS, expiredViews, isNotFound, type ThreadState } from "./cleanup.js";
 import { parseView } from "./schema.js";
-import { MIGRATIONS, createStore } from "./store.js";
+import { LATER_MIGRATIONS, MIGRATIONS, createStore } from "./store.js";
 
 const NOW = Date.UTC(2026, 9, 30);
 const KEEP = 30 * DAY_MS;
@@ -63,7 +63,7 @@ describe("store cleanup", () => {
 
   function setup() {
     const db = new Database(":memory:");
-    for (const statement of MIGRATIONS) db.exec(statement);
+    for (const statement of [...MIGRATIONS, ...LATER_MIGRATIONS]) db.exec(statement);
     return { db, store: createStore(db) };
   }
 

@@ -33,7 +33,9 @@ A card can still be open after its work is done: the fix landed in a later turn,
 3. If this thread is on a branch other than the default branch, check the default branch as well, since the work may have landed there instead. Run `git fetch origin <default>`, then read the file with `git show origin/<default>:<path>` or search `git log origin/<default>` for the change. A card is stale if its work is on either one.
 4. Publish each view with stale cards again, from the same view file and under the same key, giving each stale card `"status": { "label": "<where it was done>", "tone": "success", "complete": true }`, such as "Done in a1b2c3d on main" or "PR merged". A card marked complete counts as resolved.
 
-Leave a card open when you can't tell whether it still applies, or when deciding it is the user's call, such as a design choice or a draft to approve. Only clear what you checked.
+5. A card can also be stale without its work being done: the user answered it in chat, or a later round in this thread asks it again or replaces it. Dismiss each of those with a reason, such as `bb impromptu-ui dismiss shading --key chart --reason "Answered in chat: a third"` or `bb impromptu-ui dismiss --key round-4 --all --reason "Replaced by round 5"`. Read the thread's recent messages for the answer before you dismiss a question.
+
+Leave a card open when you can't tell whether it still applies, or when deciding it is the user's call, such as a design choice or a draft to approve, that nothing in the thread has answered yet. Only clear what you checked.
 
 Then run `clear-resolved` as above. Tell the user in one line what was cleared, which of those were stale and why, and what is still open.
 

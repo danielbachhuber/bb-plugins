@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { firstLine } from "./banner.js";
+import { dismissedText, firstLine } from "./banner.js";
 import { dismissLabelOf, fillDraft, isQuiet, needsConfirm, usesDraft, type Item } from "./schema.js";
 import type { ItemRecord, StoredView } from "./store.js";
 import { TONE_CLASS } from "./view-panel.js";
@@ -110,7 +110,8 @@ function DecidingRow({
   const dismissed = record?.state === "dismissed";
   const failure = failureLine(record);
   const pending = confirming === null ? undefined : item.actions[confirming];
-  const summary = firstLine(item.summary);
+  // The agent's reason, when it dismissed the row, stands in for the summary.
+  const summary = dismissed && record?.dismissal !== undefined ? dismissedText(record) : firstLine(item.summary);
   return (
     <li
       className={cn(

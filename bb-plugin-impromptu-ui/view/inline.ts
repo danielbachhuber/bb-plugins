@@ -27,7 +27,10 @@ export function questions(stored: StoredView): Item[] {
 export function inlineProgress(stored: StoredView): string {
   const all = questions(stored);
   const answered = all.filter((item) => stored.items[item.id]?.state === "done").length;
+  const dismissed = all.filter((item) => stored.items[item.id]?.state === "dismissed").length;
   if (answered === all.length) return "answered";
+  if (answered + dismissed === all.length) return "all handled";
+  if (dismissed > 0) return `${all.length - answered - dismissed} of ${all.length} open`;
   if (answered === 0) return all.length === 1 ? "1 question" : `${all.length} questions`;
   return `${answered} of ${all.length} answered`;
 }

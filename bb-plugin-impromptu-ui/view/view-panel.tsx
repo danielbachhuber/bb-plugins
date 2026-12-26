@@ -733,7 +733,11 @@ function ItemCard({
               {/* A done item shows what happened in its result, not a tag. */}
               {state === "dismissed" ? (
                 <span className="rounded border border-border px-1.5 py-px text-[11px] text-muted-foreground">
-                  {dismissLabel === "Dismiss" ? "Dismissed" : dismissLabel}
+                  {record?.dismissal !== undefined
+                    ? `Dismissed: ${record.dismissal.reason}`
+                    : dismissLabel === "Dismiss"
+                      ? "Dismissed"
+                      : dismissLabel}
                 </span>
               ) : null}
               {item.status === undefined ? null : (

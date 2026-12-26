@@ -25,7 +25,7 @@ import { fetchArgsFor, threadEnvironment } from "./view/thread-environment.js";
 import { itemThreadPrompt } from "./view/thread-prompt.js";
 import { MAX_IMAGE_BYTES, feedbackMessage, hasFeedback, imageMime, type Feedback } from "./view/review.js";
 import { fillDraft, fillNote, isQuiet, itemThreads, messageTargets, parseView, readView, usesDraft, usesNote, type Action, type View } from "./view/schema.js";
-import { MIGRATIONS, changedButClosed, completedUnanswered, createStore, describeItems, openItemCount, openItems, revisedAfterNote, stateAfterAction, viewFor, type ActionResult, type StoredImage, type StoredView } from "./view/store.js";
+import { LATER_MIGRATIONS, MIGRATIONS, changedButClosed, normalizeTitle, completedUnanswered, createStore, describeItems, openItemCount, openItems, revisedAfterNote, stateAfterAction, viewFor, type ActionResult, type StoredImage, type StoredView } from "./view/store.js";
 
 export { rpcContract };
 
@@ -74,8 +74,8 @@ export default async function plugin(bb: BbPluginApi) {
   bb.agents.contributeInstructions(() => (threadInstructions ? THREAD_INSTRUCTIONS : null));
 
   const db = bb.storage.database();
-  // Pins come after the views' migrations, so a new view migration goes before them in this list.
-  bb.storage.migrate(db, [...MIGRATIONS, ...PIN_MIGRATIONS]);
+  // bb records migrations by position, so a new view migration goes in LATER_MIGRATIONS, after the pins'.
+  bb.storage.migrate(db, [...MIGRATIONS, ...PIN_MIGRATIONS, ...LATER_MIGRATIONS]);
   const store = createStore(db as never);
   const pins = createPinStore(db as never);
   const now = () => new Date().toISOString();
@@ -401,6 +401,19 @@ export default async function plugin(bb: BbPluginApi) {
     return updated;
   }
 
+  /** Dismisses the given open items for the agent, with the reason the card shows. Returns the ids it closed. */
+  function agentDismiss(stored: StoredView, itemIds: string[], reason: string): string[] {
+    const closed: string[] = [];
+    for (const itemId of itemIds) {
+      const record = stored.items[itemId];
+      if ((record?.state ?? "open") !== "open") continue;
+      store.setItem(stored.id, itemId, { state: "dismissed", result: record?.result ?? null, dismissal: { by: "agent", reason, at: now() } }, now());
+      closed.push(itemId);
+    }
+    if (closed.length > 0) changed(stored);
+    return closed;
+  }
+
   function dismiss(viewId: number, itemId: string, dismissed: boolean): StoredView {
     const stored = requireView(viewId);
     findItem(stored, itemId);
@@ -546,6 +559,8 @@ export default async function plugin(bb: BbPluginApi) {
     "  bb impromptu-ui publish --file <view.json> [--key <name>] [--replaces <key> ...]",
     "  bb impromptu-ui state [--key <name>]",
     "  bb impromptu-ui hide [--key <name>]",
+    "  bb impromptu-ui dismiss <item-id> ... [--key <name>] --reason \"<why>\"",
+    "  bb impromptu-ui dismiss --key <name> --all --reason \"<why>\"",
     "  bb impromptu-ui clear-resolved [--key <name>]",
     "  bb impromptu-ui list",
     "  bb impromptu-ui pin <path|url> ... [--title <name>] [--again]",
@@ -560,7 +575,10 @@ export default async function plugin(bb: BbPluginApi) {
     "publish lists the thread's other views that still have open items. `state` prints each item's",
     "state and the result of the last button pressed on it. `hide` takes the view",
     "down from above the composer, as its archive button does, until the next",
-    "publish under its key. `clear-resolved` takes the cards the user already",
+    "publish under its key. `dismiss` closes open cards that no longer need the",
+    "user: a later round replaced them, the user answered in chat, or your work",
+    "made them moot. The card shows the reason and keeps Restore. `--all`",
+    "dismisses every open card in the view. `clear-resolved` takes the cards the user already",
     "acted on (done or dismissed) out of this thread's views, and hides a view",
     "once nothing in it is open. `schema` prints the JSON Schema of the view file,",
     "everything a view can hold; the impromptu-ui skill shows how to use it.",
@@ -602,6 +620,11 @@ export default async function plugin(bb: BbPluginApi) {
         name: "hide",
         summary: "Take this thread's view down from above the composer until the next publish",
         usage: "bb impromptu-ui hide [--key <name>]",
+      },
+      {
+        name: "dismiss",
+        summary: "Dismiss open cards a later round, the user's chat reply, or your own work made moot",
+        usage: 'bb impromptu-ui dismiss <item-id> ... [--key <name>] --reason "<why>" | --key <name> --all --reason "<why>"',
       },
       {
         name: "clear-resolved",
@@ -674,12 +697,27 @@ export default async function plugin(bb: BbPluginApi) {
               bb.realtime.publish(PUBLISHED, { threadId: shown, viewId: stored.id, title: view.title });
             }
             // Only once the new view is up, so a bad file leaves the old question where it was.
+            // A replaced view's open cards are dismissed, not just hidden, so
+            // its side panel and `state` say why they closed.
             const replaced = replaces.flatMap((other) => {
               const earlier = store.forThread(threadId).find((candidate) => candidate.key === other)!;
-              if (earlier.hiddenAt !== null) return [`"${earlier.view.title}" (${other}) was already hidden.`];
+              const closed = agentDismiss(earlier, openItems(earlier).map((item) => item.id), `Replaced by "${view.title}"`);
+              const dismissedNote = closed.length === 0 ? "" : ` Its ${closed.length} open card${closed.length === 1 ? " is" : "s are"} dismissed.`;
+              if (earlier.hiddenAt !== null) return [`"${earlier.view.title}" (${other}) was already hidden.${dismissedNote}`];
               store.setHidden(earlier.id, true, now());
               changed(earlier);
-              return [`Replaced "${earlier.view.title}" (${other}): it is no longer above the composer.`];
+              return [`Replaced "${earlier.view.title}" (${other}): it is no longer above the composer.${dismissedNote}`];
+            });
+            // A card this view asks again under the same title replaces the
+            // earlier one in any other view still above the composer.
+            const askedAgain = new Set(
+              view.sections.flatMap((section) => section.items.filter((item) => !isQuiet(view, item)).map((item) => normalizeTitle(item.title))),
+            );
+            const repeated = store.forThread(threadId).flatMap((other) => {
+              if (other.key === key || other.hiddenAt !== null || replaces.includes(other.key)) return [];
+              const same = openItems(other).filter((item) => askedAgain.has(normalizeTitle(item.title)));
+              const closed = agentDismiss(other, same.map((item) => item.id), `Asked again in "${view.title}"`);
+              return closed.map((itemId) => `Dismissed ${itemId} in "${other.view.title}" (${other.key}): this view asks it again.`);
             });
             const count = view.sections.reduce((sum, section) => sum + section.items.length, 0);
             // Count what the user will see open, not what the file holds: an
@@ -693,14 +731,21 @@ export default async function plugin(bb: BbPluginApi) {
                   ? `Published "${view.title}" (${count} items, 0 open) as view ${stored.id}. Nothing is open above this thread's composer: every item is already answered, dismissed, or complete.`
                   : `Published "${view.title}" (${count} items, ${open} open) as view ${stored.id}. It is above this thread's composer.`;
             // An earlier question the agent asked again under a new key, or
-            // that its work made moot, stays above the composer until it is
-            // taken down, so name each one still open.
+            // that the user answered in chat or its work made moot, stays above
+            // the composer until it is dismissed, so name each one with the
+            // command that dismisses it.
             const stillOpen = store.forThread(threadId).flatMap((other) => {
               const open = openItems(other);
               if (other.key === key || other.hiddenAt !== null || open.length === 0) return [];
-              const titles = open.slice(0, 3).map((item) => `"${item.title}"`).join(", ");
-              const more = open.length > 3 ? `, and ${open.length - 3} more` : "";
-              return [`Still above the composer: "${other.view.title}" (${other.key}) with ${open.length} open item${open.length === 1 ? "" : "s"}: ${titles}${more}.`];
+              const shown = open.slice(0, 5);
+              return [
+                `Still open above the composer in "${other.view.title}" (${other.key}):`,
+                ...shown.map((item) => `  ${item.id}  "${item.title}"`),
+                ...(open.length > shown.length ? [`  and ${open.length - shown.length} more`] : []),
+                open.length === 1
+                  ? `  Settled? bb impromptu-ui dismiss ${open[0]!.id} --key ${other.key} --reason "<why>"`
+                  : `  Settled? bb impromptu-ui dismiss <id> ... --key ${other.key} --reason "<why>", or --all for every one`,
+              ];
             });
             // The user may have archived an earlier view, so its open items are off screen.
             const offScreen = store.forThread(threadId).flatMap((other) => {
@@ -724,7 +769,9 @@ export default async function plugin(bb: BbPluginApi) {
                   const record = previous!.items[item.id]!;
                   const how =
                     record.state === "dismissed"
-                      ? "the user dismissed it"
+                      ? record.dismissal !== undefined
+                        ? "you dismissed it"
+                        : "the user dismissed it"
                       : record.result !== null
                         ? `the user already answered it with "${record.result.label}"`
                         : "it was already complete";
@@ -732,17 +779,18 @@ export default async function plugin(bb: BbPluginApi) {
                 }),
                 ...unanswered.map(
                   (item) =>
-                    `Warning: ${item.id} is marked complete, but the user never pressed one of its buttons. Unless they answered it in chat, publish it again without "complete" so they can still decide.`,
+                    `Warning: ${item.id} is marked complete, but the user never pressed one of its buttons. Unless they answered it in chat, publish it again without "complete" so they can still decide. If a later round or the user's reply settled it instead, \`bb impromptu-ui dismiss ${item.id} --key ${key} --reason "<why>"\` says so on the card.`,
                 ),
                 ...revised.map(
                   (item) =>
                     `Reopened ${item.id}: the user sent it back with "${previous!.items[item.id]!.result!.label}", and this version changes it, so it is open again for them to decide.`,
                 ),
                 ...replaced,
+                ...repeated,
                 ...stillOpen,
                 ...(stillOpen.length > 0
                   ? [
-                      "If this view asks one of those again, or your work answered it or made it moot, take it down: publish with --replaces <key>, or run `bb impromptu-ui hide --key <key>`.",
+                      "Each of those still asks the user to decide. Dismiss the ones this view asks again, the user already answered in chat, or your work made moot, with a reason such as \"Replaced by round 5\" or \"Answered in chat\". Leave the ones still waiting on the user.",
                     ]
                   : []),
                 ...offScreen,
@@ -787,6 +835,74 @@ export default async function plugin(bb: BbPluginApi) {
           return {
             exitCode: 0,
             stdout: `Hid "${stored.view.title}" (view ${stored.id}). Publishing again under key "${key}" shows it again.`,
+          };
+        }
+        case "dismiss": {
+          const reason = flag(args, "reason")?.trim();
+          if (reason === undefined || reason === "") {
+            return {
+              exitCode: 1,
+              stderr: 'Give --reason, such as --reason "Replaced by round 5" or --reason "Answered in chat". The card shows it, so the user can tell why it closed.',
+            };
+          }
+          const ids = [
+            ...new Set(args.filter((arg, at) => !arg.startsWith("--") && args[at - 1] !== "--key" && args[at - 1] !== "--reason")),
+          ];
+          const all = args.includes("--all");
+          if (all === (ids.length > 0)) return { exitCode: 1, stderr: usage };
+          const mine = store.forThread(threadId);
+          // Without --key, find each id in whichever of this thread's views has it.
+          const targets: Array<{ stored: StoredView; itemId: string } | { missing: string }> = [];
+          if (all || flag(args, "key") !== undefined) {
+            const stored = mine.find((candidate) => candidate.key === key);
+            if (stored === undefined) return { exitCode: 1, stderr: `This thread has no view with key "${key}". \`bb impromptu-ui list\` shows them.` };
+            for (const itemId of all ? openItems(stored).map((item) => item.id) : ids) targets.push({ stored, itemId });
+            if (targets.length === 0) return { exitCode: 0, stdout: `"${stored.view.title}" (${key}) has no open cards.` };
+          } else {
+            for (const itemId of ids) {
+              const found = mine.filter((candidate) => candidate.view.sections.some((section) => section.items.some((item) => item.id === itemId)));
+              if (found.length > 1) {
+                return { exitCode: 1, stderr: `${itemId} is in ${found.length} views (${found.map((v) => v.key).join(", ")}). Name one with --key.` };
+              }
+              targets.push(found.length === 1 ? { stored: found[0]!, itemId } : { missing: itemId });
+            }
+          }
+          const touched = new Map<number, StoredView>();
+          let failed = false;
+          const lines = targets.map((target) => {
+            if ("missing" in target) {
+              failed = true;
+              return `${target.missing}: no card with that id in this thread's views. \`bb impromptu-ui state --key <key>\` lists them.`;
+            }
+            const stored = touched.get(target.stored.id) ?? target.stored;
+            const name = `${target.itemId} in "${stored.view.title}" (${stored.key})`;
+            const item = stored.view.sections.flatMap((section) => section.items).find((candidate) => candidate.id === target.itemId);
+            if (item === undefined) {
+              failed = true;
+              return `${target.itemId}: no card with that id in "${stored.view.title}" (${stored.key}).`;
+            }
+            if (isQuiet(stored.view, item)) return `${name}: a plain row, with nothing to decide, so left as is.`;
+            const record = stored.items[item.id];
+            if (record?.state === "dismissed") return `${name}: already dismissed.`;
+            if (record?.state === "done") {
+              return `${name}: already ${record.result === null ? "complete" : `answered with "${record.result.label}"`}, so left as is.`;
+            }
+            const next = store.setItem(stored.id, item.id, { state: "dismissed", result: record?.result ?? null, dismissal: { by: "agent", reason, at: now() } }, now())!;
+            touched.set(stored.id, next);
+            return `Dismissed ${name}.`;
+          });
+          for (const stored of touched.values()) changed(stored);
+          const clearMinutes = (await settings.get()).autoClearMinutes;
+          return {
+            exitCode: failed ? 1 : 0,
+            stdout: [
+              ...lines,
+              ...(touched.size === 0
+                ? []
+                : [
+                    `Each shows "${reason}" and has Restore, in case the user still wants it.${clearMinutes > 0 ? ` It leaves above the composer in ${clearMinutes} minutes.` : ""}`,
+                  ]),
+            ].join("\n"),
           };
         }
         case "clear-resolved": {

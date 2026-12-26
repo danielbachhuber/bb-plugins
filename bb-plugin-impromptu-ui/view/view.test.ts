@@ -7,7 +7,7 @@ import { allHandled, decisionItems, firstLine, listPreview, orderItems, progress
 import { grantSectionThreadsView, staplesView, triageView } from "./fixtures.js";
 import { runCommand, tail } from "./run-command.js";
 import { dismissLabelOf, fillDraft, fillNote, isQuiet, itemThreads, messageTargets, threadElsewhere, needsConfirm, parseView, readView, shellQuote, usesDraft, usesNote } from "./schema.js";
-import { MIGRATIONS, applyStatus, completedUnanswered, createStore, describeItems, revisedAfterNote, stateAfterAction, viewFor, type StoredView } from "./store.js";
+import { LATER_MIGRATIONS, MIGRATIONS, applyStatus, completedUnanswered, createStore, describeItems, revisedAfterNote, stateAfterAction, viewFor, type StoredView } from "./store.js";
 import { feedbackLabel, feedbackMessage, hasFeedback, imageMime, isBeforeAfter } from "./review.js";
 import { filmstripLabels, shortLabel } from "./review-panel.js";
 import { compareRows, draftKey, editorDraft, enterAction, firstOpenItem, linkedThreads, mapPages, nextOpenItem, sentDraft, showsResult } from "./view-panel.js";
@@ -17,7 +17,7 @@ import { INLINE_REPLY_LABEL } from "./inline.js";
 
 function store() {
   const db = new Database(":memory:");
-  for (const statement of MIGRATIONS) db.exec(statement);
+  for (const statement of [...MIGRATIONS, ...LATER_MIGRATIONS]) db.exec(statement);
   return createStore(db);
 }
 

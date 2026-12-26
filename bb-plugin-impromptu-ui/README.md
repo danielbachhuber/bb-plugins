@@ -41,6 +41,7 @@ Every thread's instructions get a short section telling the agent to build a vie
 bb impromptu-ui publish --file <view.json> [--key <name>] [--replaces <key> ...]   # show or replace a view
 bb impromptu-ui state [--key <name>]                        # read what the user did
 bb impromptu-ui hide [--key <name>]                         # hide a view
+bb impromptu-ui dismiss <id> ... [--key <name>] --reason "<why>"  # dismiss cards that no longer need you
 bb impromptu-ui clear-resolved [--key <name>]               # take done and dismissed cards out
 bb impromptu-ui list                                        # list this thread's views
 bb impromptu-ui pin <path|url> ... [--title <name>] [--again]  # pin files or links above the composer
@@ -59,11 +60,20 @@ A card you answered or dismissed leaves the composer 10 minutes later, and a vie
 
 When you archive a view that still has an open question while the agent is working, it comes back when that turn ends, so the agent's closing message never points at a question you can't see. A view you archive while the thread is idle stays archived until the agent publishes it again. To put away a single question, dismiss its card. A view the agent hid with `bb impromptu-ui hide` stays hidden. While a view is archived, `state` says so, and every `publish` lists the thread's archived views that still have open cards.
 
-An agent sometimes asks the same question again under a new key, or does the work an earlier question asked about, and the earlier question would stay above the composer unanswered. So every `publish` also lists the thread's other views still above the composer with open cards. The agent takes the ones it replaced down by publishing with `--replaces <key>`, which hides each named view once the new one is up, as `hide` does. A key the thread has no view under stops the publish.
+### Stale cards
+
+A card stays above the composer until you answer or dismiss it, so a question you answered in chat, or an earlier round of options, would otherwise wait there for hours. The agent dismisses those cards itself:
+
+- `bb impromptu-ui dismiss <id> --reason "<why>"` closes a card that no longer needs you, such as one you answered in chat, one a later round replaced, or one the agent's own work made moot. `--key <name> --all` closes every open card in a view. The card shows "Dismissed:" and the reason in place of its buttons, with **Restore** to ask it again, and it leaves the composer with the other answered cards. `state` reports it as dismissed by the agent, with the reason.
+- Every `publish` lists the cards still open in the thread's other views, each with its `dismiss` command, and tells the agent to dismiss the ones that are settled.
+- Publishing with `--replaces <key>` hides each named view once the new one is up, and dismisses its open cards with "Replaced by" and the new view's title. A key the thread has no view under stops the publish.
+- A card in another view still above the composer that the new view asks again, under the same title, is dismissed with "Asked again in" and the new view's title.
+
+The thread instructions tell every agent to dismiss a card when you answer it in chat or a later round settles it. None of this makes API calls.
 
 ### Clear resolved cards
 
-Type `/impromptu-ui-refresh-cards` in a thread, and the `impromptu-ui-refresh-cards` skill runs `bb impromptu-ui clear-resolved`. Every card you already acted on or dismissed leaves that thread's views, and a view with nothing open left is hidden. Before that, the agent checks each open card and marks it done if its work is already finished, such as a fix that landed in a later turn or a merged PR. On a branch, it checks the default branch too. A code review whose verdict is still open keeps its findings, since the verdict counts them. The command reads and writes only the plugin's database, with no API calls. The stale check makes one GitHub request for each open card that links a pull request or issue, and one `git fetch` on a branch.
+Type `/impromptu-ui-refresh-cards` in a thread, and the `impromptu-ui-refresh-cards` skill runs `bb impromptu-ui clear-resolved`. Every card you already acted on or dismissed leaves that thread's views, and a view with nothing open left is hidden. Before that, the agent checks each open card and marks it done if its work is already finished, such as a fix that landed in a later turn or a merged PR, and dismisses it with a reason if you answered it in chat or a later round replaced it. On a branch, it checks the default branch too. A code review whose verdict is still open keeps its findings, since the verdict counts them. The command reads and writes only the plugin's database, with no API calls. The stale check makes one GitHub request for each open card that links a pull request or issue, and one `git fetch` on a branch.
 
 ### Refine Impromptu UI
 

@@ -1025,6 +1025,27 @@ export function InlineTwoQuestions() {
   );
 }
 
+const inlineChatAnswerTurns: Turn[] = [
+  ...inlineTwoTurns,
+  { kind: "user", text: "Hold off on publishing the library, I'll do that next week. Go ahead with the 2 commits." },
+  { kind: "work", text: "Committed, pushed, and captured the screenshots" },
+  { kind: "assistant", text: "Pushed as 2 commits and captured the screenshots. The library stays unpublished." },
+];
+
+/** The user answered the second question in chat, so the agent dismissed it with a reason, and Restore asks it again. */
+export function InlineDismissedByAgent() {
+  return (
+    <ThreadStage
+      turns={inlineChatAnswerTurns}
+      view={stored(inlineTwoView, {
+        commit: { state: "done", result: { label: "2 commits, push, and capture", at: "2026-03-12T12:07:00Z" } },
+        publish: { state: "dismissed", result: null, dismissal: { by: "agent", reason: "Answered in chat: not until next week", at: "2026-03-12T12:09:00Z" } },
+      })}
+      height={760}
+    />
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Pinned files                                                               */
 /* -------------------------------------------------------------------------- */

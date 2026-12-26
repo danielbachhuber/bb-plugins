@@ -471,6 +471,23 @@ bb impromptu-ui hide [--key <name>]
 
 Hides the view from above this thread's composer, as the archive button on its header does. Run it when a view's items are settled, rather than asking the user to dismiss it. When a later round replaces a view under a different key, publish the new one with `--replaces <old key>` instead, which hides the old view once the new one is up. The view and what the user did to it stay readable with `state`, and the next `publish` under the same key shows it again.
 
+## Dismiss cards that no longer need the user
+
+```bash
+bb impromptu-ui dismiss <item-id> ... [--key <name>] --reason "<why>"
+bb impromptu-ui dismiss --key <name> --all --reason "<why>"
+```
+
+A card stays open above the composer until the user answers it or someone dismisses it, however long ago it was asked. When it no longer needs the user, dismiss it with a reason the card shows in place of its buttons:
+
+- The user answered it in chat instead of pressing a button: `--reason "Answered in chat: a third"`.
+- A later round asks it again, or replaces the plan or options it showed: `--reason "Replaced by round 5"`.
+- Your own work made it moot, such as a fix that already landed: `--reason "Fixed in a1b2c3d"`.
+
+Without `--key`, the command finds the id in whichever of this thread's views has it. `--all` dismisses every open card in one view. It leaves answered cards as they are, and the user can press Restore on a dismissed card to ask it again. Leave a card open when it still waits on the user, and use `status` with `complete` instead when the card tracks work you finished rather than a question.
+
+Each publish lists the cards still open in this thread's other views, with the `dismiss` command for each. Read the list and dismiss what is settled. Publish dismisses two kinds of card itself: the open cards of a view named with `--replaces`, and an open card in another view whose title this view asks again.
+
 To take only the cards the user has already acted on out of this thread's views, and hide the views with nothing left open, run `bb impromptu-ui clear-resolved`. The `impromptu-ui-refresh-cards` skill covers it.
 
 ## Pin the files and links you keep working on

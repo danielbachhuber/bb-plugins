@@ -16,7 +16,7 @@ import { closingItem, fillTally, openBeforeClosing, stepsBefore } from "./closin
 import { answerText, inlineProgress, questions } from "./inline.js";
 import { feedbackLabel } from "./review.js";
 import { isQuiet, threadElsewhere, type Item } from "./schema.js";
-import type { StoredView } from "./store.js";
+import type { ItemRecord, StoredView } from "./store.js";
 import { MeterBar, TONE_CLASS } from "./view-panel.js";
 
 export interface ViewBannerProps {
@@ -39,6 +39,8 @@ export interface ViewBannerProps {
   onAnswer?: (item: Item, index: number) => void;
   /** Answers an inline question with what the user typed. */
   onReply?: (item: Item, text: string) => void;
+  /** Reopens an inline question that was dismissed. */
+  onRestore?: (item: Item) => void;
   /** The time the header counts how long ago it was published from, in epoch milliseconds. Defaults to the time of render. */
   now?: number;
 }
@@ -192,6 +194,7 @@ export function ViewBanner({
   currentThreadId,
   onAnswer,
   onReply,
+  onRestore,
   now = Date.now(),
 }: ViewBannerProps) {
   const list = stored.view.layout === "list";
@@ -234,6 +237,7 @@ export function ViewBanner({
               busy={busyItem === item.id}
               onAnswer={(index) => onAnswer?.(item, index)}
               onReply={(text) => onReply?.(item, text)}
+              onRestore={onRestore === undefined ? undefined : () => onRestore(item)}
             />
           ))}
         </div>
@@ -299,6 +303,8 @@ export function ViewBanner({
                     <span className="block truncate text-xs text-muted-foreground">
                       {failed
                         ? `${result!.label} failed`
+                        : state === "dismissed" && record?.dismissal !== undefined
+                          ? dismissedText(record)
                         : state === "done" && result?.feedback
                           ? feedbackLabel(item, result.feedback)
                           : state === "done" && result && item.status === undefined
@@ -403,17 +409,20 @@ function InlineQuestion({
   busy,
   onAnswer,
   onReply,
+  onRestore,
 }: {
   stored: StoredView;
   item: Item;
   busy: boolean;
   onAnswer: (index: number) => void;
   onReply: (text: string) => void;
+  onRestore?: () => void;
 }) {
   const [text, setText] = useState("");
   const record = stored.items[item.id];
   const result = record?.result ?? null;
   const answered = record?.state === "done" && result !== null;
+  const dismissed = record?.state === "dismissed";
   const failed = result?.error !== undefined;
   const reply = () => {
     if (text.trim() !== "" && !busy) onReply(text.trim());
@@ -421,7 +430,19 @@ function InlineQuestion({
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2">
       <span className="text-sm text-foreground">{item.title}</span>
-      {answered ? (
+      {dismissed ? (
+        // Closed without an answer: by the user, or by the agent once a later
+        // round, a reply in chat, or its own work settled it. Restore asks again.
+        <div role="status" className="flex items-baseline gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          <span aria-hidden>–</span>
+          <span className="min-w-0 flex-1 truncate">{dismissedText(record)}</span>
+          {onRestore === undefined ? null : (
+            <button type="button" className="shrink-0 text-xs underline-offset-2 hover:text-foreground hover:underline" disabled={busy} onClick={onRestore}>
+              Restore
+            </button>
+          )}
+        </div>
+      ) : answered ? (
         <div role="status" className="flex items-baseline gap-2 rounded-md border border-success/40 bg-success/10 px-3 py-2 text-sm">
           <span className="font-medium text-success" aria-hidden>
             ✓
@@ -478,6 +499,11 @@ function InlineQuestion({
       )}
     </div>
   );
+}
+
+/** What a dismissed card says in place of its buttons: the agent's reason when it closed the card. */
+export function dismissedText(record: ItemRecord | undefined): string {
+  return record?.dismissal === undefined ? "Dismissed" : `Dismissed: ${record.dismissal.reason}`;
 }
 
 /** "9:41 AM" today, "Mar 12" before today. */

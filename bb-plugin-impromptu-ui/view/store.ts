@@ -64,6 +64,17 @@ export const MIGRATIONS = [
   `ALTER TABLE views ADD COLUMN hidden_by TEXT`,
 ];
 
+/**
+ * View migrations added after the pins' migrations, which run between
+ * MIGRATIONS and these. bb records each statement by its place in the list,
+ * so these go at the end, after PIN_MIGRATIONS.
+ */
+export const LATER_MIGRATIONS = [
+  // Who dismissed an item and why, as JSON, when the agent did it with
+  // `dismiss`. Null for the user's own Dismiss.
+  `ALTER TABLE item_states ADD COLUMN dismissal TEXT`,
+];
+
 export type HiddenBy = "user" | "agent";
 
 export type ItemState = "open" | "done" | "dismissed";
@@ -95,9 +106,22 @@ export interface StoredImage {
   data: Buffer;
 }
 
+/**
+ * Set when the agent dismissed an item with `bb impromptu-ui dismiss`, because
+ * a later round replaced it, the user answered it in chat, or the agent's work
+ * made it moot. The card shows the reason so the user can tell why it closed.
+ */
+export interface Dismissal {
+  by: "agent";
+  reason: string;
+  at: string;
+}
+
 export interface ItemRecord {
   state: ItemState;
   result: ActionResult | null;
+  /** Why the agent dismissed it; absent when the user did, or it is not dismissed. */
+  dismissal?: Dismissal;
   /** What each related entry's button did, by entry id. */
   related?: Record<string, ActionResult>;
   /** When the state or result last changed. */
@@ -160,7 +184,7 @@ export function stateAfterAction(item: Item, action: Action, failed: boolean): I
 
 /**
  * The view's items with each agent-set status applied: complete is done,
- * anything else open. A dismissal is the user's, so it stands, and the last
+ * anything else open. A dismissal, the user's or the agent's, stands, and the last
  * button's result stays on the item.
  */
 export function applyStatus(view: View, items: Record<string, ItemRecord>): Record<string, ItemRecord> {
@@ -274,7 +298,14 @@ type ViewRow = {
   hidden_by: string | null;
 };
 
-type StateRow = { item_id: string; state: ItemState; result: string | null; related: string | null; updated_at: string };
+type StateRow = {
+  item_id: string;
+  state: ItemState;
+  result: string | null;
+  related: string | null;
+  dismissal: string | null;
+  updated_at: string;
+};
 
 export function createStore(db: Database): Store {
   function hydrate(row: ViewRow): StoredView {
@@ -282,13 +313,14 @@ export function createStore(db: Database): Store {
     const known = new Set(view.sections.flatMap((section) => section.items.map((item) => item.id)));
     const items: Record<string, ItemRecord> = {};
     for (const state of db
-      .prepare("SELECT item_id, state, result, related, updated_at FROM item_states WHERE view_id = ?")
+      .prepare("SELECT item_id, state, result, related, dismissal, updated_at FROM item_states WHERE view_id = ?")
       .all(row.id) as StateRow[]) {
       if (!known.has(state.item_id)) continue;
       items[state.item_id] = {
         state: state.state,
         result: state.result === null ? null : (JSON.parse(state.result) as ActionResult),
         ...(state.related === null ? {} : { related: JSON.parse(state.related) as Record<string, ActionResult> }),
+        ...(state.dismissal === null || state.state !== "dismissed" ? {} : { dismissal: JSON.parse(state.dismissal) as Dismissal }),
         updatedAt: state.updated_at,
       };
     }
@@ -344,10 +376,17 @@ export function createStore(db: Database): Store {
     setItem(viewId, itemId, record, now) {
       if (get(viewId) === null) return null;
       db.prepare(
-        `INSERT INTO item_states (view_id, item_id, state, result, updated_at) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO item_states (view_id, item_id, state, result, dismissal, updated_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (view_id, item_id) DO UPDATE SET state = excluded.state,
-           result = excluded.result, updated_at = excluded.updated_at`,
-      ).run(viewId, itemId, record.state, record.result === null ? null : JSON.stringify(record.result), now);
+           result = excluded.result, dismissal = excluded.dismissal, updated_at = excluded.updated_at`,
+      ).run(
+        viewId,
+        itemId,
+        record.state,
+        record.result === null ? null : JSON.stringify(record.result),
+        record.dismissal === undefined ? null : JSON.stringify(record.dismissal),
+        now,
+      );
       return get(viewId);
     },
 
@@ -465,7 +504,9 @@ export function describeItems(stored: StoredView): string[] {
       const result = record?.result;
       const dismissLabel = dismissLabelOf(stored.view, item);
       const detail =
-        state === "dismissed" && dismissLabel !== "Dismiss"
+        state === "dismissed" && record?.dismissal !== undefined
+          ? `  (dismissed by you: ${record.dismissal.reason})`
+          : state === "dismissed" && dismissLabel !== "Dismiss"
           ? `  (${dismissLabel})`
           : result === null || result === undefined
           ? ""
@@ -480,4 +521,13 @@ export function describeItems(stored: StoredView): string[] {
       return [`[${state}] ${item.id}  ${item.title}${item.status === undefined ? "" : `  {${item.status.label}}`}${detail}`, ...related];
     }),
   );
+}
+
+/**
+ * A card's title as compared across views: case, spacing, and closing
+ * punctuation ignored, so "Pick a version" in round 5 matches "Pick a
+ * version?" in round 4.
+ */
+export function normalizeTitle(title: string): string {
+  return title.toLowerCase().replace(/\s+/g, " ").trim().replace(/[\s.?!:…]+$/, "");
 }
